@@ -1,7 +1,7 @@
 # OrbiCrew 多智能体工作台
 
 [![CI](https://github.com/balongtan888/orbicrew/actions/workflows/ci.yml/badge.svg)](https://github.com/balongtan888/orbicrew/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.80%2B-orange)](https://www.rust-lang.org/)
 [![Frontend: Rust→WASM](https://img.shields.io/badge/frontend-Rust%20%E2%86%92%20WebAssembly-6f42c1)](frontend/)
 [![No npm](https://img.shields.io/badge/npm-not%20required-success)](frontend/Cargo.toml)
@@ -424,4 +424,4 @@ orbicrew/
 
 ## 许可证
 
-[Apache License 2.0](LICENSE) © OrbiCrew Contributors
+[MIT + NO CLAUDE License（MITNC-1.0）](LICENSE) © OrbiCrew Contributors —— 源码可用（Source Available）协议，非 OSI 标准开源、非 Non-Commercial，明确排除 Anthropic / Claude 及相关主体

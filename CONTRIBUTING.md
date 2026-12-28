@@ -85,4 +85,4 @@ Use short imperative subjects, e.g. `scheduler: retry failed nodes before fallba
 ## License
 
 By contributing you agree that your contributions are licensed under the
-Apache License 2.0 (see `LICENSE`).
+MIT + NO CLAUDE License (MITNC-1.0) (see `LICENSE`).

@@ -4,6 +4,15 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] — 2026-12-28
+
+### Changed
+
+- License switched from Apache-2.0 to **MIT + NO CLAUDE License (MITNC-1.0)**
+  (`LicenseRef-MITNC-1.0`): source-available, not OSI-approved and not a
+  non-commercial license; Anthropic / Claude and related Excluded Parties
+  receive no license. `Cargo.toml` now uses `license-file = "LICENSE"`.
+
 ## [0.1.0] — 2026-12-27
 
 First public release: a complete, runnable, **all-Rust** universal multi-agent

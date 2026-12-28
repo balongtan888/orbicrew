@@ -2,7 +2,7 @@
 name = "orbicrew-frontend"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 authors.workspace = true
 description = "OrbiCrew — Rust/WASM workbench frontend (no npm, no JS framework)"
 

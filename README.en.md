@@ -1,7 +1,7 @@
 # OrbiCrew — Universal AI Agent Workbench
 
 [![CI](https://github.com/balongtan888/orbicrew/actions/workflows/ci.yml/badge.svg)](https://github.com/balongtan888/orbicrew/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.80%2B-orange)](https://www.rust-lang.org/)
 [![Frontend: Rust→WASM](https://img.shields.io/badge/frontend-Rust%20%E2%86%92%20WebAssembly-6f42c1)](frontend/)
 [![No npm](https://img.shields.io/badge/npm-not%20required-success)](frontend/Cargo.toml)
@@ -124,4 +124,4 @@ docker compose up --build -d
 
 Contributions welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and [`SECURITY.md`](SECURITY.md).
 
-Licensed under the [Apache License 2.0](LICENSE).
+Licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) — source-available, not OSI-approved and not a non-commercial license; Anthropic / Claude and related Excluded Parties are excluded.
