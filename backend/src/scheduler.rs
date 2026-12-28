@@ -380,14 +380,6 @@ impl Orchestrator {
         select_agent(&agents, required, &running, exclude)
     }
 
-    async fn has_capable_agent(&self, required: &[String]) -> bool {
-        let agents: Vec<AgentRow> = sqlx::query_as("SELECT * FROM agents")
-            .fetch_all(&self.pool)
-            .await
-            .unwrap_or_default();
-        crate::routing::has_capable_agent(&agents, required)
-    }
-
     // ---------- dispatch ----------
 
     async fn dispatch_pending(self: &Arc<Self>) -> Result<(), String> {
@@ -395,6 +387,12 @@ impl Orchestrator {
             .fetch_all(&self.pool)
             .await
             .map_err(|e| e.to_string())?;
+        // Load agents once per dispatch cycle instead of querying the table
+        // for every pending task (routing + capability fallback).
+        let agents: Vec<AgentRow> = sqlx::query_as("SELECT * FROM agents")
+            .fetch_all(&self.pool)
+            .await
+            .unwrap_or_default();
 
         {
             let mut handles = self.task_handles.lock().await;
@@ -437,7 +435,8 @@ impl Orchestrator {
 
             let required = parse_caps(&task.required_capabilities);
             if task.agent_id.is_none() {
-                match self.select_for(&required, &HashSet::new()).await {
+                let running = lock(&self.agent_running).clone();
+                match select_agent(&agents, &required, &running, &HashSet::new()) {
                     Some((a, reason)) => {
                         let _ =
                             sqlx::query("UPDATE tasks SET agent_id=?, routing_reason=? WHERE id=?")
@@ -458,7 +457,7 @@ impl Orchestrator {
                         .await;
                     }
                     None => {
-                        if self.has_capable_agent(&required).await {
+                        if crate::routing::has_capable_agent(&agents, &required) {
                             continue; // capable agents exist but are busy — wait for a free slot
                         }
                         self.fail_task_now(

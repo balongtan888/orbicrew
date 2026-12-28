@@ -4,6 +4,12 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] — 2026-12-28
+
+### Changed
+- 调度器每个 dispatch 周期只查询一次 agents 表，路由与能力兜底复用同一份内存快照，减少每任务两次 SQL 查询。
+- 数据库新增 node 事件、审批、审计与启用 agent 索引。
+
 ## [0.2.0] — 2026-12-28
 
 ### Added

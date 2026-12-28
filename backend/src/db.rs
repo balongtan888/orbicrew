@@ -150,6 +150,10 @@ const SCHEMA: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS idx_runs_task ON task_runs(task_id, started_at)",
     "CREATE INDEX IF NOT EXISTS idx_events_task ON task_events(task_id, id)",
     "CREATE INDEX IF NOT EXISTS idx_events_ts ON task_events(ts)",
+    "CREATE INDEX IF NOT EXISTS idx_events_node ON task_events(node_id, id)",
+    "CREATE INDEX IF NOT EXISTS idx_approvals_task ON approvals(task_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_logs_ts ON audit_logs(ts DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_agents_enabled ON agents(enabled, health)",
 ];
 
 pub async fn init_pool(settings: &Settings) -> Result<SqlitePool, sqlx::Error> {
