@@ -50,13 +50,13 @@ jobs:
         run: test -f frontend/dist/orbicrew_frontend_bg.wasm && test -f frontend/dist/orbicrew_frontend.js && test -f frontend/dist/style.css
 
   fmt:
-    name: rustfmt + clippy (advisory)
+    name: rustfmt + clippy
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets
+      - run: cargo clippy --workspace --all-targets -- -D warnings
