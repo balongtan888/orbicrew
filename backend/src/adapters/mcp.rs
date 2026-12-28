@@ -234,6 +234,7 @@ impl HttpMcp {
     }
 }
 
+#[allow(clippy::large_enum_variant)]
 enum Session {
     Stdio(StdioClient),
     Http(HttpMcp),

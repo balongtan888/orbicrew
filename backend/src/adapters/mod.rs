@@ -244,7 +244,7 @@ pub fn secrets_map(secrets: &Value) -> HashMap<String, String> {
         .unwrap_or_default()
 }
 
-pub fn base_vars<'a>(req: &'a RunRequest) -> HashMap<&'a str, String> {
+pub fn base_vars(req: &RunRequest) -> HashMap<&str, String> {
     let mut vars: HashMap<&str, String> = HashMap::new();
     vars.insert("prompt", req.prompt.clone());
     vars.insert("task_id", req.task_id.clone());
@@ -296,46 +296,37 @@ impl AdapterRegistry {
         };
 
         let info = codex::info();
-        self.register(info, factory(|c, s| codex::CodexAdapter::new(c, s)));
+        self.register(info, factory(codex::CodexAdapter::new));
 
         let info = claude_code::info();
-        self.register(
-            info,
-            factory(|c, s| claude_code::ClaudeCodeAdapter::new(c, s)),
-        );
+        self.register(info, factory(claude_code::ClaudeCodeAdapter::new));
 
         let info = simple::qwen_info();
-        self.register(info, factory(|c, s| simple::SimpleCliAdapter::qwen(c, s)));
+        self.register(info, factory(simple::SimpleCliAdapter::qwen));
 
         let info = simple::workbuddy_info();
-        self.register(
-            info,
-            factory(|c, s| simple::SimpleCliAdapter::workbuddy(c, s)),
-        );
+        self.register(info, factory(simple::SimpleCliAdapter::workbuddy));
 
         let info = simple::opencode_info();
-        self.register(
-            info,
-            factory(|c, s| simple::SimpleCliAdapter::opencode(c, s)),
-        );
+        self.register(info, factory(simple::SimpleCliAdapter::opencode));
 
         let info = cli::info();
-        self.register(info, factory(|c, s| cli::GenericCliAdapter::new(c, s)));
+        self.register(info, factory(cli::GenericCliAdapter::new));
 
         let info = openai::info();
-        self.register(info, factory(|c, s| openai::OpenAiCompatAdapter::new(c, s)));
+        self.register(info, factory(openai::OpenAiCompatAdapter::new));
 
         let info = anthropic::info();
-        self.register(info, factory(|c, s| anthropic::AnthropicAdapter::new(c, s)));
+        self.register(info, factory(anthropic::AnthropicAdapter::new));
 
         let info = http_api::info();
-        self.register(info, factory(|c, s| http_api::HttpApiAdapter::new(c, s)));
+        self.register(info, factory(http_api::HttpApiAdapter::new));
 
         let info = mcp::info();
-        self.register(info, factory(|c, s| mcp::McpAdapter::new(c, s)));
+        self.register(info, factory(mcp::McpAdapter::new));
 
         let info = a2a::info();
-        self.register(info, factory(|c, s| a2a::A2aAdapter::new(c, s)));
+        self.register(info, factory(a2a::A2aAdapter::new));
     }
 
     pub fn list(&self) -> Vec<AdapterInfo> {

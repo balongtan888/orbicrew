@@ -36,15 +36,13 @@ pub async fn request(method: &str, path: &str, body: Option<Value>) -> Result<Va
         Request::new_with_str_and_init(path, &opts).map_err(|e| format!("request error: {e:?}"))?;
     let resp_val = JsFuture::from(win.fetch_with_request(&req))
         .await
-        .map_err(|e| err_text(e))?;
+        .map_err(err_text)?;
     let resp: Response = resp_val
         .dyn_into()
         .map_err(|_| "invalid response".to_string())?;
     let status = resp.status();
     let text_promise: Promise = resp.text().map_err(|e| format!("{e:?}"))?;
-    let text_val = JsFuture::from(text_promise)
-        .await
-        .map_err(|e| err_text(e))?;
+    let text_val = JsFuture::from(text_promise).await.map_err(err_text)?;
     let text = text_val.as_string().unwrap_or_default();
     let parsed: Value = serde_json::from_str(&text).unwrap_or_else(|_| json!({"detail": text}));
     if status == 401 {

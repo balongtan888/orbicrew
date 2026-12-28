@@ -682,18 +682,15 @@ async fn realtime_event_bus_publishes_websocket_payloads() {
     let mut kinds = Vec::new();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
     while tokio::time::Instant::now() < deadline {
-        match tokio::time::timeout(Duration::from_millis(500), rx.recv()).await {
-            Ok(Ok(msg)) => {
-                let v: Value = serde_json::from_str(&msg).unwrap_or(Value::Null);
-                assert_eq!(v["type"], "event", "unexpected WS payload: {v}");
-                let kind = v["event"]["kind"].as_str().unwrap_or("").to_string();
-                kinds.push(kind.clone());
-                if kind == "task.completed" {
-                    assert_eq!(v["event"]["task_id"], task_id);
-                    break;
-                }
+        if let Ok(Ok(msg)) = tokio::time::timeout(Duration::from_millis(500), rx.recv()).await {
+            let v: Value = serde_json::from_str(&msg).unwrap_or(Value::Null);
+            assert_eq!(v["type"], "event", "unexpected WS payload: {v}");
+            let kind = v["event"]["kind"].as_str().unwrap_or("").to_string();
+            kinds.push(kind.clone());
+            if kind == "task.completed" {
+                assert_eq!(v["event"]["task_id"], task_id);
+                break;
             }
-            Ok(Err(_)) | Err(_) => {}
         }
     }
     assert!(

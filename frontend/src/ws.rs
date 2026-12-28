@@ -5,10 +5,12 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{MessageEvent, WebSocket};
 
+type KeepAliveMessageClosures = RefCell<Vec<Closure<dyn FnMut(MessageEvent)>>>;
+
 thread_local! {
-    static SOCKET: RefCell<Option<WebSocket>> = RefCell::new(None);
+    static SOCKET: RefCell<Option<WebSocket>> = const { RefCell::new(None) };
     static KEEP_ALIVE: RefCell<Vec<Closure<dyn FnMut()>>> = RefCell::new(Vec::new());
-    static KEEP_ALIVE_MSG: RefCell<Vec<Closure<dyn FnMut(MessageEvent)>>> = RefCell::new(Vec::new());
+    static KEEP_ALIVE_MSG: KeepAliveMessageClosures = RefCell::new(Vec::new());
 }
 
 pub fn connect() {
@@ -82,12 +84,9 @@ fn handle_message(txt: &str) {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(txt) else {
         return;
     };
-    match v.get("type").and_then(|t| t.as_str()) {
-        Some("event") => {
-            if let Some(ev) = v.get("event") {
-                crate::router::on_live_event(ev);
-            }
+    if let Some("event") = v.get("type").and_then(|t| t.as_str()) {
+        if let Some(ev) = v.get("event") {
+            crate::router::on_live_event(ev);
         }
-        _ => {}
     }
 }

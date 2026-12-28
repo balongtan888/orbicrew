@@ -617,7 +617,7 @@ impl Orchestrator {
                             "UPDATE tasks SET status='pending', agent_id=?, routing_reason=?, error=?, tried_agents=? WHERE id=?",
                         )
                         .bind(&alt.id)
-                        .bind(&format!("fallback: {reason}"))
+                        .bind(format!("fallback: {reason}"))
                         .bind(&err)
                         .bind(&tried)
                         .bind(&task_id)
@@ -1113,7 +1113,7 @@ impl Orchestrator {
                     .bind(&err)
                     .bind(&tried)
                     .bind(&alt.id)
-                    .bind(&format!("fallback: {reason}"))
+                    .bind(format!("fallback: {reason}"))
                     .bind(&node_id)
                     .execute(&self.pool)
                     .await;
@@ -1302,7 +1302,6 @@ impl Orchestrator {
                                 level: "info".into(),
                                 message: p.clone(),
                                 data: json!({"path": p}),
-                                ..Default::default()
                             })
                             .await;
                     }

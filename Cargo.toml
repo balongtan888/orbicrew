@@ -3,10 +3,11 @@ resolver = "2"
 members = ["backend", "frontend"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license-file = "LICENSE"
 authors = ["OrbiCrew Contributors"]
+repository = "https://github.com/balongtan888/orbicrew"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

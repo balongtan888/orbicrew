@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 
 thread_local! {
-    static PLAN_CACHE: RefCell<Option<Value>> = RefCell::new(None);
+    static PLAN_CACHE: RefCell<Option<Value>> = const { RefCell::new(None) };
 }
 
 const EXAMPLES: &[(&str, &str)] = &[
@@ -215,7 +215,7 @@ pub async fn submit() {
     }
     let caps_raw = crate::dom::input_val("nt-caps");
     let caps: Vec<String> = caps_raw
-        .split(|c| c == ',' || c == '，')
+        .split([',', '，'])
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();

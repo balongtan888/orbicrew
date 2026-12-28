@@ -445,20 +445,26 @@ fn render_page(t: &Value, events: &[Value], agents: &[Value]) -> String {
                 let excerpt = r.get("result_excerpt").and_then(|v| v.as_str()).unwrap_or("");
                 let run_error = r.get("error").and_then(|v| v.as_str()).unwrap_or("");
                 let started_at = r.get("started_at").and_then(|v| v.as_str()).unwrap_or("");
+                let cost = format!("{} · {}", fmt_money(rc), rt);
+                let arts = if run_artifacts.is_empty() {
+                    String::new()
+                } else {
+                    format!(r#"<div class="run-arts">{}</div>"#, chips(&run_artifacts))
+                };
                 format!(
                     r##"<tr><td><span title="{}">{}</span></td><td><b>{}</b><div class="muted">{}</div></td><td><span class="chip">{}</span></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td><div class="run-excerpt" title="{}">{}</div>{}</td></tr>"##,
                     fmt_ts(started_at),
                     fmt_hms(started_at),
-                    esc(&node_label),
+                    esc(node_label),
                     esc(&run_agent),
                     esc(adapter),
                     status_badge(run_status),
                     exit,
                     fmt_ms(dur),
-                    format!("{} · {}", fmt_money(rc), rt),
+                    cost,
                     esc(if run_error.is_empty() { excerpt } else { run_error }),
                     esc(if run_error.is_empty() { excerpt } else { run_error }),
-                    if run_artifacts.is_empty() { String::new() } else { format!(r#"<div class="run-arts">{}</div>"#, chips(&run_artifacts)) },
+                    arts,
                 )
             })
             .collect();

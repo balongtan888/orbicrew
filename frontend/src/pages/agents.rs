@@ -456,7 +456,7 @@ pub async fn save(el: &web_sys::Element) {
         }
     };
     let caps: Vec<String> = input_val("af-caps")
-        .split(|c| c == ',' || c == '，')
+        .split([',', '，'])
         .map(|s| s.trim().to_lowercase())
         .filter(|s| !s.is_empty())
         .collect();

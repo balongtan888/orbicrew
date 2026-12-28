@@ -9,8 +9,8 @@ use wasm_bindgen_futures::spawn_local;
 use crate::dom;
 
 thread_local! {
-    static REFRESH_TIMER: Cell<Option<i32>> = Cell::new(None);
-    static STARTED: Cell<bool> = Cell::new(false);
+    static REFRESH_TIMER: Cell<Option<i32>> = const { Cell::new(None) };
+    static STARTED: Cell<bool> = const { Cell::new(false) };
 }
 
 const NAV: &[(&str, &str, &str)] = &[

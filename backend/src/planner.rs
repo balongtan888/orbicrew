@@ -129,7 +129,7 @@ pub fn assign_agent_by_role(
     node_key: &str,
 ) -> Option<String> {
     let segments: Vec<&str> = prompt
-        .split(|c| matches!(c, '，' | ',' | '；' | ';' | '。' | '\n' | '！' | '!'))
+        .split(['，', ',', '；', ';', '。', '\n', '！', '!'])
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
         .collect();

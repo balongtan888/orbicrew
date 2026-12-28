@@ -21,7 +21,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 
 thread_local! {
-    static HANDLERS_INSTALLED: Cell<bool> = Cell::new(false);
+    static HANDLERS_INSTALLED: Cell<bool> = const { Cell::new(false) };
 }
 
 const SHELL: &str = r#"<div class="shell"><aside id="sidebar" class="sidebar"></aside><main id="view" class="view"><div class="boot"><span class="spinner"></span>加载 OrbiCrew…</div></main></div>"#;
@@ -492,6 +492,6 @@ fn handle_action(action: &str, el: &web_sys::Element) {
 
 fn scroll_to_form() {
     if let Some(form) = dom::by_id("agent-form-card") {
-        let _ = form.scroll_into_view();
+        form.scroll_into_view();
     }
 }

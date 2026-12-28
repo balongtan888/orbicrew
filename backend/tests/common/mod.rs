@@ -13,19 +13,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[derive(Default)]
 pub struct TestConfig {
     pub auth_enabled: bool,
     /// Sidecar plugin manifests written to the per-test plugins dir before load.
     pub plugins: Vec<Value>,
-}
-
-impl Default for TestConfig {
-    fn default() -> Self {
-        Self {
-            auth_enabled: false,
-            plugins: vec![],
-        }
-    }
 }
 
 pub struct TestServer {
@@ -229,7 +221,7 @@ impl TestServer {
     /// Poll a task until its status is one of `statuses`; panics with the last snapshot on timeout.
     pub async fn wait_task(&self, id: &str, statuses: &[&str], timeout: Duration) -> Value {
         let deadline = Instant::now() + timeout;
-        let mut last = Value::Null;
+        let mut last: Value;
         loop {
             last = self.task(id).await;
             let st = last.get("status").and_then(|s| s.as_str()).unwrap_or("");

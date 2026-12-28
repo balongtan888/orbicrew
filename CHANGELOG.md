@@ -4,10 +4,16 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] — 2026-12-28
+## [0.2.0] — 2026-12-28
+
+### Added
+
+- Engineering hardening: added Dependabot configuration and unified issue/PR templates; repository metadata now points to `https://github.com/balongtan888/orbicrew`; version bumped to 0.2.0.
+- Added CI rust-cache for backend and lint jobs; the `rustfmt + clippy` job is now blocking (`cargo clippy --workspace --all-targets -- -D warnings`).
 
 ### Changed
 
+- Cleaned all rustfmt differences and clippy warnings across backend, tests and frontend (including a `KeepAliveMessageClosures` type alias and precomputed cost/artifact HTML snippets in the task detail page).
 - License switched from Apache-2.0 to **MIT + NO CLAUDE License (MITNC-1.0)**
   (`LicenseRef-MITNC-1.0`): source-available, not OSI-approved and not a
   non-commercial license; Anthropic / Claude and related Excluded Parties
