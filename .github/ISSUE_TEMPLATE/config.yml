@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 💬 Issues
+    url: https://github.com/balongtan888/orbicrew/issues
+    about: Ask questions, report bugs and share what you built with OrbiCrew.

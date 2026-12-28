@@ -1,0 +1,87 @@
+# Changelog
+
+All notable changes to OrbiCrew are documented in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] — 2026-12-27
+
+First public release: a complete, runnable, **all-Rust** universal multi-agent
+orchestration workbench.
+
+### Added — Backend (Rust: Axum 0.8 / Tokio / SQLx + SQLite)
+
+- **Unified Agent Adapter SDK** (`AgentAdapter` trait): `info`, `check_auth`,
+  `submit`, `cancel`, `pause`/`resume`, `discover`.
+- **11 built-in adapters**
+  - CLIs: `codex` (OpenAI Codex CLI, `codex exec --json`), `claude_code`
+    (Claude Code headless stream-json), `qwen_code` (Qwen Code), `workbuddy`
+    (Tencent WorkBuddy / `codebuddy` CLI), `opencode`, `generic_cli`.
+  - HTTP APIs: `openai_compatible` (OpenAI / 豆包火山方舟 / 通义百炼 / gateways),
+    `anthropic_api`, `http_api`.
+  - Protocols: `mcp` (stdio + Streamable HTTP, JSON-RPC 2025-11-25),
+    `a2a` (Agent Card discovery + `message/send` JSON-RPC 2.0).
+  - Plugin sidecars: JSON manifest + stdin/stdout JSON-lines protocol, loaded
+    from `ORBICREW_PLUGINS_DIR` at startup **without touching core code**.
+- **Central orchestrator** (`scheduler.rs`): persistent task queue, priority
+  ordering, global + per-agent concurrency slots, `manual` / `auto` /
+  `workflow` / `auto_plan` modes, DAG execution with dependency scheduling,
+  disjoint-`writes` parallel conflict control, per-node retries, failure
+  hand-off/fallback to another capable agent, workflow result aggregation
+  (`### {node}` sections), pause/resume/cancel, reassign, approvals,
+  restart recovery of orphaned runs, real-time event bus (WebSocket fan-out).
+- **Planner & routing**: capability inference from prompts, mention-based
+  agent assignment (`@agent`), heuristic DAG planner (dev → review, parallel
+  research/docs/test → review → summary) with optional LLM planner via any
+  OpenAI-compatible endpoint.
+- **Persistence**: SQLite (WAL) schema for users, agents, tasks, task_nodes,
+  task_runs, task_events, approvals, audit_logs, settings; reference SQL
+  migration in `backend/migrations/0001_init.sql`.
+- **REST API + WebSocket** (`/api/health`, `/auth`, `/users`, `/adapters`,
+  `/agents`, `/tasks`, `/tasks/{id}/events`, task control endpoints,
+  `/dashboard`, `/monitor`, `/approvals`, `/settings`, `/audit`, `/ws`).
+- **Security**: optional auth with RBAC (`viewer` / `operator` / `admin`),
+  PBKDF2 passwords, HMAC bearer tokens, AES-256-GCM encrypted agent secrets,
+  audit log, approval gates for task creation.
+- **Bundled Rust binaries**: `orbicrew` (server), `demo_agent` (deterministic
+  local CLI agent for demos/tests), `mcp_echo_server` (MCP stdio test server),
+  `example_plugin` (reference sidecar plugin).
+
+### Added — Frontend (pure Rust → WebAssembly, no npm/JS framework)
+
+- Hand-written DOM layer over `web-sys` + `wasm-bindgen`, local state module,
+  fetch API client, WebSocket live updates with auto-reconnect, hash router.
+- Rust-generated SVG DAG visualization with per-node status styling.
+- Pages: dashboard, tasks list, new task (manual/auto/auto-plan/custom
+  workflow + plan preview), task detail (DAG, nodes, runs, artifacts,
+  realtime logs, approvals, reassign), agents (CRUD, 11 adapter templates,
+  test connection, discover capabilities), monitor, approvals center,
+  settings (defaults, runtime info, user management), login.
+- Dark, responsive stylesheet in `frontend/static/style.css`.
+- Build pipeline: `cargo build --target wasm32-unknown-unknown` +
+  `wasm-bindgen --target web` → `frontend/dist/`; scripted for Linux/macOS
+  (`scripts/build_frontend.sh`) and Windows (`scripts/build_frontend.ps1`).
+
+### Added — Quality, docs & community
+
+- 16 unit tests + 14 integration tests (real HTTP servers, real SQLite,
+  real scheduler, real bundled Rust agents, mock OpenAI/Anthropic/A2A/HTTP
+  endpoints, auth/RBAC, restart recovery, plugin adapter).
+- Documentation: Phase 0 research report, architecture, user guide, API
+  reference, adapter SDK guide, development guide, acceptance report.
+- GitHub-ready materials: Apache-2.0 `LICENSE`, `CONTRIBUTING.md`,
+  `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue/PR templates, CI workflow,
+  `Dockerfile`, `docker-compose.yml`, `.env.example`, scripts.
+
+### Known limitations (honest status)
+
+- Vendor CLIs `codex`, `claude`, `qwen`, `codebuddy` are **implemented but not
+  verified against live accounts** in the build environment (CLIs not installed
+  / not logged in). Their parsers are unit-tested and the generic CLI path is
+  verified end-to-end with `demo_agent`.
+- Docker image definition is provided but was **not built** in the build
+  environment (no Docker daemon available).
+- Browser E2E was verified with headless Chromium via Playwright on the Linux
+  build host; no Safari/Firefox matrix yet.
+- LLM-based planning requires an external OpenAI-compatible endpoint; the
+  built-in heuristic planner is the default.

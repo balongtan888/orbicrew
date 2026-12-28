@@ -1,0 +1,55 @@
+[package]
+name = "orbicrew-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "OrbiCrew — Universal AI Agent Workbench (Rust backend)"
+
+[lib]
+name = "orbicrew_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "orbicrew"
+path = "src/main.rs"
+
+[[bin]]
+name = "demo_agent"
+path = "src/bin/demo_agent.rs"
+
+[[bin]]
+name = "example_plugin"
+path = "src/bin/example_plugin.rs"
+
+[[bin]]
+name = "mcp_echo_server"
+path = "src/bin/mcp_echo_server.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws", "macros"] }
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "macros"] }
+serde.workspace = true
+serde_json.workspace = true
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+async-trait = "0.1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+aes-gcm = "0.10"
+sha2 = "0.10"
+hmac = "0.12"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+base64 = "0.22"
+rand = "0.8"
+hex = "0.4"
+libc = "0.2"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

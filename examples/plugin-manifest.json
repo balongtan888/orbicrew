@@ -1,0 +1,14 @@
+{
+  "type": "example_sidecar",
+  "name": "Example Sidecar Agent",
+  "description": "Reference out-of-tree plugin implementing the OrbiCrew sidecar JSON-lines protocol.",
+  "command": ["/absolute/path/to/orbicrew/example_plugin"],
+  "capabilities": ["submit", "stream_logs", "health_check", "discover"],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "prefix": { "type": "string", "default": "[example_plugin]" }
+    }
+  },
+  "secrets_schema": { "type": "object" }
+}

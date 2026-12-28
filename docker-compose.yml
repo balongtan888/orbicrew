@@ -1,0 +1,29 @@
+services:
+  orbicrew:
+    build: .
+    image: orbicrew:local
+    container_name: orbicrew
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      ORBICREW_HOST: 0.0.0.0
+      ORBICREW_PORT: "8000"
+      ORBICREW_DATA_DIR: /data
+      ORBICREW_WORKSPACE_ROOT: /data/workspaces
+      ORBICREW_PLUGINS_DIR: /data/plugins
+      ORBICREW_FRONTEND_DIST: /app/frontend/dist
+      ORBICREW_AUTH_ENABLED: "false"
+      RUST_LOG: orbicrew_server=info,tower_http=warn
+    volumes:
+      - orbicrew_data:/data
+      # Optional: mount your own sidecar plugin manifests
+      # - ./plugins:/data/plugins:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  orbicrew_data:
