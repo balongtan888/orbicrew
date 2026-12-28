@@ -1,0 +1,30 @@
+name: Import source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'IMPORT_TRIGGER.md'
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and unpack OrbiCrew v0.1.0 source tarball
+        run: |
+          curl -fsSL "https://aka.doubaocdn.com/s/6veBJGBBt1" -o /tmp/src.tar.gz
+          tar -xzf /tmp/src.tar.gz -C "$GITHUB_WORKSPACE"
+          ls -la
+      - name: Commit imported source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
+          git commit -m "feat: OrbiCrew v0.1.0 — 全程 Rust 的统一多智能体调度工作台"
+          git push
