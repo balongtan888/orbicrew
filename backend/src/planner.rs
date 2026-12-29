@@ -338,28 +338,47 @@ pub fn validate_plan_nodes(nodes: Vec<PlanNode>) -> Result<Vec<PlanNode>, String
         return Err("plan has no nodes".into());
     }
     let mut seen = HashSet::new();
-    for n in &nodes {
-        if n.node_key.trim().is_empty() {
+    let mut nodes = nodes;
+    for n in &mut nodes {
+        let key = n.node_key.trim().to_string();
+        if key.is_empty() {
             return Err("node_key must not be empty".into());
         }
-        if !seen.insert(n.node_key.clone()) {
-            return Err(format!("duplicate node_key: {}", n.node_key));
+        if !seen.insert(key.clone()) {
+            return Err(format!("duplicate node_key: {key}"));
         }
+        n.node_key = key;
     }
     let mut out = nodes;
     for n in &mut out {
         // Drop unknown/self references and deduplicate repeated dependencies:
         // the Kahn pass below counts `depends_on.len()`, so a duplicate would
         // leave a permanent in-degree and report a false dependency cycle.
+        // Keys are trimmed consistently so `" dev "` in depends_on still
+        // resolves to node_key `"dev"` instead of being silently discarded.
         let mut unique = HashSet::new();
-        n.depends_on
-            .retain(|d| seen.contains(d) && d != &n.node_key && unique.insert(d.clone()));
+        let deps: Vec<String> = n
+            .depends_on
+            .iter()
+            .filter_map(|d| {
+                let d = d.trim();
+                if seen.contains(d) && d != n.node_key && unique.insert(d.to_string()) {
+                    Some(d.to_string())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        n.depends_on = deps;
         if n.prompt.trim().is_empty() {
             n.prompt = "{{prompt}}".into();
         }
-        if n.name.trim().is_empty() {
-            n.name = n.node_key.clone();
-        }
+        let name = n.name.trim();
+        n.name = if name.is_empty() {
+            n.node_key.clone()
+        } else {
+            name.to_string()
+        };
     }
     // cycle check (Kahn)
     let mut indeg: std::collections::HashMap<String, usize> = out
@@ -554,6 +573,31 @@ mod tests {
         ];
         let normalized = validate_plan_nodes(nodes).expect("acyclic plan must validate");
         assert_eq!(normalized[1].depends_on, vec!["a".to_string()]);
+    }
+
+    #[test]
+    fn whitespace_keys_and_dependencies_are_normalized_or_rejected() {
+        let node = |key: &str, deps: &[&str]| PlanNode {
+            node_key: key.into(),
+            name: "  ".into(),
+            prompt: "  ".into(),
+            agent_id: None,
+            required_capabilities: vec![],
+            depends_on: deps.iter().map(|s| s.to_string()).collect(),
+            writes: vec![],
+            max_retries: None,
+        };
+        let normalized = validate_plan_nodes(vec![
+            node(" dev ", &[]),
+            node(" review ", &[" dev ", " dev", "missing"]),
+        ])
+        .expect("trimmed plan must validate");
+        assert_eq!(normalized[0].node_key, "dev");
+        assert_eq!(normalized[0].name, "dev");
+        assert_eq!(normalized[0].prompt, "{{prompt}}");
+        assert_eq!(normalized[1].node_key, "review");
+        assert_eq!(normalized[1].depends_on, vec!["dev".to_string()]);
+        assert!(validate_plan_nodes(vec![node("dev", &[]), node(" dev ", &[])]).is_err());
     }
 
     #[test]

@@ -4,6 +4,12 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] - 2026-12-30
+
+### Fixed
+- 计划校验统一去除 `node_key`、`depends_on` 与 `name` 首尾空白后再做重复/引用/环检测，修复带空白的键未去重或依赖被误删的问题；新增空白键规范化回归测试。
+- 写集合冲突检测把空字符串/纯空白条目视为无范围（返回空并忽略），修复其被归一化为 `*` 进而与所有路径冲突、阻断并行节点的问题；同时把两侧路径归一化移出双重循环并使用前缀切片代替 `format!` 分配；新增空写路径回归测试。
+
 ## [0.14.0] - 2026-12-29
 
 ### Fixed

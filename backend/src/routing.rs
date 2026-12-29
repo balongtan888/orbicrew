@@ -222,6 +222,11 @@ pub fn has_eligible_agent(
 
 fn normalize_write_path(s: &str) -> String {
     let trimmed = s.trim();
+    if trimmed.is_empty() {
+        // Blank entries carry no write scope and must not be mistaken for
+        // the workspace root (`*`), which would block all parallel nodes.
+        return String::new();
+    }
     if matches!(trimmed, "*" | "/" | "." | "./") {
         return "*".to_string();
     }
@@ -252,20 +257,26 @@ fn normalize_write_path(s: &str) -> String {
 /// Empty sets never conflict; `*` (and root paths such as `/` or `.`) conflicts
 /// with everything.
 pub fn writes_conflict(a: &[String], b: &[String]) -> bool {
-    if a.is_empty() || b.is_empty() {
+    let norm = |paths: &[String]| -> Vec<String> {
+        paths
+            .iter()
+            .map(|p| normalize_write_path(p))
+            .filter(|p| !p.is_empty())
+            .collect()
+    };
+    let na = norm(a);
+    let nb = norm(b);
+    if na.is_empty() || nb.is_empty() {
         return false;
     }
-    for x in a {
-        for y in b {
-            let nx = normalize_write_path(x);
-            let ny = normalize_write_path(y);
+    for nx in &na {
+        for ny in &nb {
             if nx == "*" || ny == "*" {
                 return true;
             }
-            if nx.is_empty() || ny.is_empty() {
-                continue;
-            }
-            if nx == ny || nx.starts_with(&format!("{ny}/")) || ny.starts_with(&format!("{nx}/")) {
+            let nx_under_ny = nx.strip_prefix(ny.as_str()).is_some_and(|r| r.starts_with('/'));
+            let ny_under_nx = ny.strip_prefix(nx.as_str()).is_some_and(|r| r.starts_with('/'));
+            if nx == ny || nx_under_ny || ny_under_nx {
                 return true;
             }
         }
@@ -375,6 +386,9 @@ mod tests {
         assert!(!writes_conflict(&["src/a.rs".into()], &["src/b.rs".into()]));
         assert!(!writes_conflict(&["../shared/a".into()], &["../shared/b".into()]));
         assert!(writes_conflict(&["../shared/a".into()], &["../shared/a/b".into()]));
+        // Blank entries are not workspace-root writes.
+        assert!(!writes_conflict(&["".into(), "   ".into()], &["*".into()]));
+        assert!(!writes_conflict(&["src/a.rs".into()], &["".into()]));
     }
 
     #[test]
