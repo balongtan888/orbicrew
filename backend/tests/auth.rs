@@ -80,6 +80,29 @@ async fn auth_enabled_login_and_rbac() {
     assert_eq!(me["username"], "admin");
     assert_eq!(me["role"], "admin");
 
+    // HTTP auth schemes are case-insensitive; clients may send "bearer" or
+    // "BEARER" instead of the canonical "Bearer".
+    for scheme in ["bearer", "BEARER", "bEaReR"] {
+        let resp = srv
+            .client
+            .get(srv.url("/api/auth/me"))
+            .header("authorization", format!("{scheme}   {admin}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 200, "scheme {scheme} must work");
+        let body: Value = resp.json().await.unwrap();
+        assert_eq!(body["username"], "admin");
+    }
+    let bad_scheme = srv
+        .client
+        .get(srv.url("/api/auth/me"))
+        .header("authorization", format!("Basic {admin}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_scheme.status().as_u16(), 401);
+
     // admin can manage users (requires admin)
     let (st, cu) = req_with_token(
         &srv,

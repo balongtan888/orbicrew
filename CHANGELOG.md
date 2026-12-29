@@ -4,6 +4,12 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-12-29
+
+### Fixed
+- 并行节点写集合归一化支持 `.`/`..` 段、重复/首尾斜杠与反斜杠，修复 `./src`、`src//main.rs`、`src/../src` 等等价路径漏判写冲突的问题；新增回归测试。
+- `Authorization` 头解析按 HTTP 规范大小写不敏感匹配 `Bearer` scheme，修复客户端发送 `bearer`/`BEARER` 被拒绝的问题；新增鉴权回归测试。
+
 ## [0.12.0] - 2026-12-29
 
 ### Fixed

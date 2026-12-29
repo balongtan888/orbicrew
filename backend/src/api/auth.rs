@@ -32,6 +32,23 @@ fn role_rank(role: &str) -> u8 {
     }
 }
 
+/// Extract the token from an `Authorization` header. HTTP auth schemes are
+/// case-insensitive, so `bearer`, `Bearer` and `BEARER` must all work. A raw
+/// token without a scheme remains accepted for backwards compatibility.
+fn bearer_token(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut parts = trimmed.splitn(2, char::is_whitespace);
+    let first = parts.next().unwrap_or("");
+    if first.eq_ignore_ascii_case("bearer") {
+        let rest = parts.next().unwrap_or("").trim();
+        return (!rest.is_empty()).then(|| rest.to_string());
+    }
+    Some(trimmed.to_string())
+}
+
 /// Global middleware for `/api/*`. No-op when auth is disabled.
 pub async fn auth_mw(State(state): State<Arc<AppState>>, mut req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
@@ -48,7 +65,7 @@ pub async fn auth_mw(State(state): State<Arc<AppState>>, mut req: Request, next:
         .headers()
         .get("authorization")
         .and_then(|v| v.to_str().ok())
-        .map(|s| s.trim().trim_start_matches("Bearer ").trim().to_string());
+        .and_then(bearer_token);
     let query_token = req.uri().query().and_then(|q| {
         q.split('&')
             .find_map(|kv| kv.strip_prefix("token=").map(|s| s.to_string()))

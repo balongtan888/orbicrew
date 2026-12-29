@@ -225,7 +225,27 @@ fn normalize_write_path(s: &str) -> String {
     if matches!(trimmed, "*" | "/" | "." | "./") {
         return "*".to_string();
     }
-    trimmed.trim_end_matches('/').to_lowercase()
+    let unified = trimmed.replace('\\', "/");
+    let absolute = unified.starts_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    for part in unified.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                if parts.last().is_some_and(|p| *p != "..") {
+                    parts.pop();
+                } else if !absolute {
+                    parts.push("..");
+                }
+            }
+            other => parts.push(other),
+        }
+    }
+    if parts.is_empty() {
+        // "/", "/.", "a/.." and similar spellings all denote the workspace root.
+        return "*".to_string();
+    }
+    parts.join("/").to_lowercase()
 }
 
 /// Coarse-grained write-set conflict detection for parallel workflow nodes.
@@ -334,7 +354,27 @@ mod tests {
         assert!(writes_conflict(&["*".into()], &["docs/".into()]));
         assert!(writes_conflict(&["/".into()], &["src/main.rs".into()]));
         assert!(writes_conflict(&[".".into()], &["docs/report.md".into()]));
+        assert!(writes_conflict(&["a/..".into()], &["src/main.rs".into()]));
+        assert!(writes_conflict(&["/".into()], &["src/main.rs".into()]));
         assert!(!writes_conflict(&[], &["*".into()]));
+        // Lexically equivalent spellings must share the same write scope.
+        for (left, right) in [
+            ("./src", "src/main.rs"),
+            ("src//main.rs", "src/"),
+            ("src/./lib.rs", "src/lib.rs"),
+            ("src/../src/a.rs", "src/a.rs"),
+            ("SRC\\main.rs", "src/main.rs"),
+            ("/src/", "src"),
+            ("./", "docs/report.md"),
+        ] {
+            assert!(
+                writes_conflict(&[left.into()], &[right.into()]),
+                "{left:?} must conflict with {right:?}"
+            );
+        }
+        assert!(!writes_conflict(&["src/a.rs".into()], &["src/b.rs".into()]));
+        assert!(!writes_conflict(&["../shared/a".into()], &["../shared/b".into()]));
+        assert!(writes_conflict(&["../shared/a".into()], &["../shared/a/b".into()]));
     }
 
     #[test]
