@@ -152,6 +152,7 @@ const SCHEMA: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS idx_events_ts ON task_events(ts)",
     "CREATE INDEX IF NOT EXISTS idx_events_node ON task_events(node_id, id)",
     "CREATE INDEX IF NOT EXISTS idx_approvals_task ON approvals(task_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_approvals_status_created ON approvals(status, created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_audit_logs_ts ON audit_logs(ts DESC)",
     "CREATE INDEX IF NOT EXISTS idx_agents_enabled ON agents(enabled, health)",
 ];

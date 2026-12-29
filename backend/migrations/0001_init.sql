@@ -156,3 +156,4 @@ CREATE INDEX IF NOT EXISTS idx_runs_task ON task_runs(task_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_events_task ON task_events(task_id, id);
 
 CREATE INDEX IF NOT EXISTS idx_events_ts ON task_events(ts);
+CREATE INDEX IF NOT EXISTS idx_approvals_status_created ON approvals(status, created_at DESC);

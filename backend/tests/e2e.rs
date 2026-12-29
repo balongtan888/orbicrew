@@ -876,3 +876,43 @@ async fn task_list_filters_counts_and_paginates_in_sql() {
     assert_eq!(page["offset"], 2);
     assert_eq!(page["tasks"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn approval_status_filter_is_applied_before_limit() {
+    let srv = start("approval-filter").await;
+    let mut tx = srv.state.pool.begin().await.unwrap();
+    for i in 0..204i64 {
+        sqlx::query(
+            "INSERT INTO approvals(id, task_id, kind, title, description, payload, status, created_at) VALUES(?, 'task-bulk', 'task', ?, '', '{}', 'approved', ?)",
+        )
+        .bind(format!("appr-new-{i:03}"))
+        .bind(format!("new approval {i}"))
+        .bind(format!("2026-12-29T01:{:02}:{:02}.000Z", (i / 60) % 60, i % 60))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO approvals(id, task_id, kind, title, description, payload, status, created_at) VALUES('appr-old-pending', 'task-old', 'task', 'old pending', '', '{}', 'pending', '2025-01-01T00:00:00.000Z')",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    // The old pending row sits beyond the newest 200 approvals; filtering must
+    // happen in SQL so it is still returned.
+    let (st, pending) = srv.get("/api/approvals?status=pending").await;
+    assert_eq!(st, 200, "{pending}");
+    let list = pending["approvals"].as_array().unwrap();
+    assert_eq!(list.len(), 1, "{pending}");
+    assert_eq!(list[0]["id"], "appr-old-pending");
+
+    let (st, approved) = srv.get("/api/approvals?status=approved").await;
+    assert_eq!(st, 200, "{approved}");
+    assert_eq!(approved["approvals"].as_array().unwrap().len(), 200);
+
+    let (st, all) = srv.get("/api/approvals").await;
+    assert_eq!(st, 200, "{all}");
+    assert_eq!(all["approvals"].as_array().unwrap().len(), 200);
+}

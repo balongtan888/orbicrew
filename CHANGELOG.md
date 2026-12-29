@@ -4,6 +4,11 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] — 2026-12-29
+
+### Fixed
+- `GET /api/approvals?status=...` 改为在 SQL 中先按状态过滤再 `LIMIT 200`，修复旧审批被更新审批挤出后查询不到的问题；新增 `(status, created_at DESC)` 索引与 205 条审批端到端回归测试。
+
 ## [0.6.0] — 2026-12-29
 
 ### Fixed

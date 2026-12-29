@@ -334,16 +334,27 @@ pub async fn list_approvals(
     State(state): State<Arc<AppState>>,
     Query(q): Query<HashMap<String, String>>,
 ) -> ApiResult<Json<Value>> {
-    let status_filter = q.get("status").cloned().unwrap_or_default();
-    let rows = sqlx::query_as::<_, ApprovalRow>(
-        "SELECT * FROM approvals ORDER BY created_at DESC LIMIT 200",
-    )
-    .fetch_all(&state.pool)
-    .await
-    .map_err(super::db_err)?;
+    let status_filter = q.get("status").map(|s| s.trim()).unwrap_or("");
+    // Filter before LIMIT so older pending approvals are not hidden behind
+    // newer approvals of another status.
+    let rows = if status_filter.is_empty() {
+        sqlx::query_as::<_, ApprovalRow>(
+            "SELECT * FROM approvals ORDER BY created_at DESC LIMIT 200",
+        )
+        .fetch_all(&state.pool)
+        .await
+        .map_err(super::db_err)?
+    } else {
+        sqlx::query_as::<_, ApprovalRow>(
+            "SELECT * FROM approvals WHERE status = ? ORDER BY created_at DESC LIMIT 200",
+        )
+        .bind(status_filter)
+        .fetch_all(&state.pool)
+        .await
+        .map_err(super::db_err)?
+    };
     let list: Vec<Value> = rows
         .iter()
-        .filter(|a| status_filter.is_empty() || a.status == status_filter)
         .map(|a| {
             json!({
                 "id": a.id, "task_id": a.task_id, "node_id": a.node_id, "kind": a.kind, "title": a.title,
