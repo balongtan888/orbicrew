@@ -198,26 +198,47 @@ pub fn select_agent(
 }
 
 /// True if at least one enabled, non-unhealthy agent could ever run a task
-/// with these capability requirements (ignoring current load).
+/// with these capability requirements, ignoring current load and exclusions.
 pub fn has_capable_agent(agents: &[AgentRow], required: &[String]) -> bool {
+    has_eligible_agent(agents, required, &HashSet::new())
+}
+
+/// Like [`has_capable_agent`], but also skips excluded agents. Used by the
+/// scheduler to distinguish "all capable agents are busy" (wait) from "no
+/// agent can ever run this node" (fail fast).
+pub fn has_eligible_agent(
+    agents: &[AgentRow],
+    required: &[String],
+    exclude: &HashSet<String>,
+) -> bool {
     let req = normalize_caps(required);
     agents.iter().any(|a| {
         a.enabled == 1
             && a.health != "unhealthy"
+            && !exclude.contains(&a.id)
             && (req.is_empty() || agent_caps(a).iter().any(|c| req.contains(c)))
     })
 }
 
+fn normalize_write_path(s: &str) -> String {
+    let trimmed = s.trim();
+    if matches!(trimmed, "*" | "/" | "." | "./") {
+        return "*".to_string();
+    }
+    trimmed.trim_end_matches('/').to_lowercase()
+}
+
 /// Coarse-grained write-set conflict detection for parallel workflow nodes.
-/// Empty sets never conflict; `*` conflicts with everything.
+/// Empty sets never conflict; `*` (and root paths such as `/` or `.`) conflicts
+/// with everything.
 pub fn writes_conflict(a: &[String], b: &[String]) -> bool {
     if a.is_empty() || b.is_empty() {
         return false;
     }
     for x in a {
         for y in b {
-            let nx = x.trim_end_matches('/').to_lowercase();
-            let ny = y.trim_end_matches('/').to_lowercase();
+            let nx = normalize_write_path(x);
+            let ny = normalize_write_path(y);
             if nx == "*" || ny == "*" {
                 return true;
             }
@@ -311,6 +332,17 @@ mod tests {
         assert!(writes_conflict(&["src/".into()], &["src/main.rs".into()]));
         assert!(!writes_conflict(&["src/a".into()], &["src/b".into()]));
         assert!(writes_conflict(&["*".into()], &["docs/".into()]));
+        assert!(writes_conflict(&["/".into()], &["src/main.rs".into()]));
+        assert!(writes_conflict(&[".".into()], &["docs/report.md".into()]));
         assert!(!writes_conflict(&[], &["*".into()]));
+    }
+
+    #[test]
+    fn eligible_agent_ignores_load_but_honors_exclusions() {
+        let agents = vec![agent("a", &["code"], 5, 1, "healthy")];
+        assert!(has_eligible_agent(&agents, &["code".into()], &HashSet::new()));
+        let mut exclude = HashSet::new();
+        exclude.insert("a".to_string());
+        assert!(!has_eligible_agent(&agents, &["code".into()], &exclude));
     }
 }

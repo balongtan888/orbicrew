@@ -988,36 +988,53 @@ impl Orchestrator {
         } else {
             let required = parse_caps(&node.required_capabilities);
             let excl: HashSet<String> = parse_tried(&node.tried_agents).into_iter().collect();
-            match self.select_for(&required, &excl).await {
-                Some((a, reason)) => {
-                    let _ = sqlx::query(
-                        "UPDATE task_nodes SET agent_id=?, routing_reason=? WHERE id=?",
-                    )
-                    .bind(&a.id)
-                    .bind(&reason)
-                    .bind(&node.id)
-                    .execute(&self.pool)
-                    .await;
-                    self.emit(EmitEvent {
-                        task_id: Some(task_id.clone()),
-                        node_id: Some(node_id.clone()),
-                        agent_id: Some(a.id.clone()),
-                        kind: "node.routed".into(),
-                        message: format!("node `{}` routed to {}: {reason}", node.node_key, a.name),
-                        data: json!({"agent_id": a.id, "reason": reason}),
-                        ..Default::default()
-                    })
-                    .await;
-                    node.agent_id = Some(a.id.clone());
-                    node.routing_reason = Some(reason);
-                    a
+            let (a, reason) = loop {
+                if self.shutdown.load(Ordering::SeqCst) {
+                    return;
                 }
-                None => {
+                if let Some(t) = self.get_task(&task_id).await {
+                    if t.status == "cancelled" {
+                        return;
+                    }
+                }
+                if let Some(found) = self.select_for(&required, &excl).await {
+                    break found;
+                }
+                let agents: Vec<AgentRow> = sqlx::query_as("SELECT * FROM agents")
+                    .fetch_all(&self.pool)
+                    .await
+                    .unwrap_or_default();
+                if !crate::routing::has_eligible_agent(&agents, &required, &excl) {
                     self.fail_node(&node, "no available agent matches this node's capabilities")
                         .await;
                     return;
                 }
-            }
+                // Capable agents exist but are at capacity: stay pending and
+                // retry routing instead of failing the node. `acquire_slot`
+                // below serializes execution once an agent has capacity.
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            };
+            let _ = sqlx::query(
+                "UPDATE task_nodes SET agent_id=?, routing_reason=? WHERE id=?",
+            )
+            .bind(&a.id)
+            .bind(&reason)
+            .bind(&node.id)
+            .execute(&self.pool)
+            .await;
+            self.emit(EmitEvent {
+                task_id: Some(task_id.clone()),
+                node_id: Some(node_id.clone()),
+                agent_id: Some(a.id.clone()),
+                kind: "node.routed".into(),
+                message: format!("node `{}` routed to {}: {reason}", node.node_key, a.name),
+                data: json!({"agent_id": a.id, "reason": reason}),
+                ..Default::default()
+            })
+            .await;
+            node.agent_id = Some(a.id.clone());
+            node.routing_reason = Some(reason);
+            a
         };
 
         let _slot = match self.acquire_slot(&task_id, &agent).await {

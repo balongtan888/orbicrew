@@ -4,6 +4,12 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-29
+
+### Fixed
+- 工作流自动路由节点在可用 Agent 均处于并发上限时保持 pending 等待并在容量释放后重新路由，不再立即判定“无可用 Agent”导致工作流失败；新增共享单并发 Agent 被占用时多节点依次等待完成的端到端回归测试。
+- 并行节点写集合冲突检测把 `/` 与 `.` 等根路径归一化为 `*` 通配，修复根路径写声明与具体路径不冲突而放行并行覆盖的问题；新增根路径回归测试。
+
 ## [0.10.0] - 2026-12-29
 
 ### Fixed

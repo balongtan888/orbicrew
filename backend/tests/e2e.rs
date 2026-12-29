@@ -292,6 +292,62 @@ async fn workflow_parallel_nodes_then_dag_aggregation() {
 }
 
 #[tokio::test]
+async fn workflow_nodes_wait_for_busy_shared_agent_slot() {
+    let srv = start("workflow-busy-wait").await;
+    let demo = srv.demo_agent();
+    let worker = srv
+        .create_agent(json!({
+            "name": "BusyWorker",
+            "vendor": "test",
+            "adapter_type": "generic_cli",
+            "config": {
+                "command": demo,
+                "args": ["--mode", "sleep", "--sleep-ms", "1500", "--tag", "worker", "{{prompt}}"],
+                "prompt_via": "arg"
+            },
+            "capabilities": ["code"],
+            "concurrency_limit": 1,
+            "priority": 5
+        }))
+        .await;
+
+    let occupier = srv
+        .create_task(json!({
+            "title": "hold the only slot",
+            "prompt": "hold",
+            "mode": "manual",
+            "agent_id": worker
+        }))
+        .await;
+    let running = srv
+        .wait_task(&occupier, &["running"], Duration::from_secs(5))
+        .await;
+    assert_eq!(running["status"], "running", "{running}");
+
+    let workflow_id = srv
+        .create_task(json!({
+            "title": "busy shared agent workflow",
+            "prompt": "并行完成两个模块",
+            "mode": "workflow",
+            "nodes": [
+                {"node_key": "a", "name": "模块 A", "prompt": "{{prompt}} A", "required_capabilities": ["code"]},
+                {"node_key": "b", "name": "模块 B", "prompt": "{{prompt}} B", "required_capabilities": ["code"]}
+            ]
+        }))
+        .await;
+    let done = srv
+        .wait_task(
+            &workflow_id,
+            &["completed", "failed", "cancelled"],
+            Duration::from_secs(30),
+        )
+        .await;
+    assert_eq!(done["status"], "completed", "{done}");
+    assert_eq!(node(&done, "a")["status"], "completed", "{done}");
+    assert_eq!(node(&done, "b")["status"], "completed", "{done}");
+}
+
+#[tokio::test]
 async fn workflow_dev_review_pipeline_handoff() {
     let srv = start("dev-review").await;
     let demo = srv.demo_agent();
