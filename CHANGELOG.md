@@ -4,6 +4,11 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] — 2026-12-29
+
+### Fixed
+- 开启认证时，每次请求在验签后校验数据库中的用户仍存在、未被禁用且角色与令牌一致，删除/禁用用户或修改角色立即令已签发令牌失效，不再留下 7 天有效窗口；补充删除用户后旧令牌 401 的认证回归测试。
+
 ## [0.7.0] — 2026-12-29
 
 ### Fixed

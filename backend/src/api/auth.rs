@@ -69,6 +69,33 @@ pub async fn auth_mw(State(state): State<Arc<AppState>>, mut req: Request, next:
         )
             .into_response();
     };
+    // Tokens are stateless, so verify the account still exists, is enabled and
+    // still has the role embedded in the token. Otherwise deleting/disabling a
+    // user (or changing their role) would leave their token live for 7 days.
+    let account = sqlx::query_as::<_, (String, i64)>(
+        "SELECT role, disabled FROM users WHERE username = ?",
+    )
+    .bind(&claims.sub)
+    .fetch_optional(&state.pool)
+    .await;
+    match account {
+        Ok(Some((role, disabled))) if disabled == 0 && role == claims.role => {}
+        Ok(_) => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"detail": "account is disabled or no longer exists"})),
+            )
+                .into_response();
+        }
+        Err(e) => {
+            tracing::error!(target: "orbicrew::auth", "account lookup failed: {e}");
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"detail": "authentication lookup failed"})),
+            )
+                .into_response();
+        }
+    }
 
     let need: u8 = if path.starts_with("/api/users")
         || (path.starts_with("/api/settings") && method != Method::GET)

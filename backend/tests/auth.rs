@@ -99,6 +99,7 @@ async fn auth_enabled_login_and_rbac() {
     )
     .await;
     assert_eq!(st, 200, "{cu}");
+    let operator_id = cu["id"].as_str().expect("operator id").to_string();
 
     let viewer = login(&srv, "viewer1", "viewerpass").await;
     let operator = login(&srv, "operator1", "operatorpass").await;
@@ -221,4 +222,33 @@ async fn auth_enabled_login_and_rbac() {
         logs.iter().any(|l| l["action"] == "agent.create"),
         "{audit}"
     );
+
+    // Deleting a user must revoke tokens that were already issued to them.
+    let (st, deleted) = req_with_token(
+        &srv,
+        reqwest::Method::DELETE,
+        &format!("/api/users/{operator_id}"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "{deleted}");
+    let (st, after_delete) = req_with_token(
+        &srv,
+        reqwest::Method::GET,
+        "/api/agents",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, 401, "deleted user's token must be rejected: {after_delete}");
+    let (st, me) = req_with_token(
+        &srv,
+        reqwest::Method::GET,
+        "/api/auth/me",
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "active admin token must keep working: {me}");
 }
