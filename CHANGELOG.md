@@ -4,6 +4,14 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] — 2026-12-29
+
+### Fixed
+- `GET /api/tasks` 的 status/mode 过滤、总数统计、优先级排序与分页全部下推到 SQL，修复超过 1000 条任务时旧筛选漏项及 `total` 被截断为 1000 的问题；新增 1006 条任务端到端回归测试。
+
+### Changed
+- `POST /api/tasks` 将任务、节点与审批单写入合并到同一事务，失败时整体回滚，避免留下半创建任务。
+
 ## [0.5.0] — 2026-12-29
 
 ### Fixed

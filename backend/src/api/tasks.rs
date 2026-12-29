@@ -308,6 +308,9 @@ pub async fn create_task(
     } else {
         "pending"
     };
+    // Task, its nodes and optional approval are inserted atomically: a failure
+    // halfway must not leave an empty or partially populated task behind.
+    let mut tx = state.pool.begin().await.map_err(super::db_err)?;
     sqlx::query(
         "INSERT INTO tasks(id, title, prompt, mode, status, priority, required_capabilities, agent_id, max_retries, timeout_sec, attempt, requires_approval, context, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
     )
@@ -324,7 +327,7 @@ pub async fn create_task(
     .bind(if req.requires_approval { 1 } else { 0 })
     .bind(context.to_string())
     .bind(&now)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await
     .map_err(super::db_err)?;
 
@@ -345,7 +348,7 @@ pub async fn create_task(
         .bind(serde_json::to_string(&n.writes).unwrap_or_else(|_| "[]".into()))
         .bind(node_retries)
         .bind(i as i64)
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await
         .map_err(super::db_err)?;
     }
@@ -359,10 +362,11 @@ pub async fn create_task(
             .bind(format!("mode={final_mode}, priority={priority}"))
             .bind(json!({"mode": final_mode, "prompt_preview": crate::scheduler::truncate(&prompt, 200)}).to_string())
             .bind(&now)
-            .execute(&state.pool)
+            .execute(&mut *tx)
             .await
             .map_err(super::db_err)?;
     }
+    tx.commit().await.map_err(super::db_err)?;
 
     audit(
         &state.pool,
@@ -409,37 +413,36 @@ pub async fn list_tasks(
 ) -> ApiResult<Json<Value>> {
     let limit = q.limit.unwrap_or(100).clamp(1, 500);
     let offset = q.offset.unwrap_or(0).max(0);
-    let rows =
-        sqlx::query_as::<_, TaskRow>("SELECT * FROM tasks ORDER BY created_at DESC LIMIT 1000")
-            .fetch_all(&state.pool)
-            .await
-            .map_err(super::db_err)?;
+    let status = q.status.as_deref().filter(|s| !s.is_empty());
+    let mode = q.mode.as_deref().filter(|s| !s.is_empty());
+    // Filter, count and paginate in SQL. The old implementation fetched only
+    // the newest 1000 rows and filtered in memory, so older matches vanished
+    // and `total` was capped at 1000.
+    let total: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM tasks
+         WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR mode = ?2)",
+    )
+    .bind(status)
+    .bind(mode)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(super::db_err)?;
+    let rows = sqlx::query_as::<_, TaskRow>(
+        "SELECT * FROM tasks
+         WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR mode = ?2)
+         ORDER BY priority DESC, created_at DESC, rowid DESC
+         LIMIT ?3 OFFSET ?4",
+    )
+    .bind(status)
+    .bind(mode)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(super::db_err)?;
     let names = agent_names(&state).await;
-    let mut filtered: Vec<&TaskRow> = rows
+    let list: Vec<Value> = rows
         .iter()
-        .filter(|t| {
-            q.status
-                .as_deref()
-                .map(|s| s.is_empty() || t.status == s)
-                .unwrap_or(true)
-        })
-        .filter(|t| {
-            q.mode
-                .as_deref()
-                .map(|s| s.is_empty() || t.mode == s)
-                .unwrap_or(true)
-        })
-        .collect();
-    filtered.sort_by(|a, b| {
-        b.priority
-            .cmp(&a.priority)
-            .then_with(|| b.created_at.cmp(&a.created_at))
-    });
-    let total = filtered.len();
-    let list: Vec<Value> = filtered
-        .into_iter()
-        .skip(offset as usize)
-        .take(limit as usize)
         .map(|t| {
             task_to_json(
                 t,

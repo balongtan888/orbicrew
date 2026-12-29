@@ -835,3 +835,44 @@ async fn delete_completed_task_removes_child_rows_atomically() {
         assert_eq!(count, 0, "{table} still has rows for deleted task");
     }
 }
+
+#[tokio::test]
+async fn task_list_filters_counts_and_paginates_in_sql() {
+    let srv = start("task-list-sql").await;
+    let mut tx = srv.state.pool.begin().await.unwrap();
+    for i in 0..1005i64 {
+        let created = format!("2026-12-29T00:{:02}:{:02}.000Z", (i / 60) % 60, i % 60);
+        sqlx::query(
+            "INSERT INTO tasks(id, title, prompt, mode, status, priority, created_at) VALUES(?, ?, ?, 'auto', 'completed', 0, ?)",
+        )
+        .bind(format!("bulk-{i:04}"))
+        .bind(format!("bulk {i}"))
+        .bind("prompt")
+        .bind(created)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO tasks(id, title, prompt, mode, status, priority, created_at) VALUES('old-failed', 'old failed', 'prompt', 'auto', 'failed', 0, '2026-12-28T00:00:00.000Z')",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    // This row is older than the newest 1000 rows, so the old LIMIT 1000
+    // pre-filter query returned no match at all.
+    let (st, failed) = srv.get("/api/tasks?status=failed&limit=10&offset=0").await;
+    assert_eq!(st, 200, "{failed}");
+    assert_eq!(failed["total"], 1, "{failed}");
+    assert_eq!(failed["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(failed["tasks"][0]["id"], "old-failed");
+
+    let (st, page) = srv.get("/api/tasks?status=completed&limit=2&offset=2").await;
+    assert_eq!(st, 200, "{page}");
+    assert_eq!(page["total"], 1005, "{page}");
+    assert_eq!(page["limit"], 2);
+    assert_eq!(page["offset"], 2);
+    assert_eq!(page["tasks"].as_array().unwrap().len(), 2);
+}
