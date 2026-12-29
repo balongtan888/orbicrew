@@ -1,3 +1,4 @@
+# temporary sync workflow; removed after snapshot lands
 name: bootstrap-sync
 on:
   push:
