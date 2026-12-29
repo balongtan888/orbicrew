@@ -61,18 +61,31 @@ pub fn hash_password(password: &str) -> String {
     format!("pbkdf2$60000${}${}", hex::encode(salt), hex::encode(out))
 }
 
+const PBKDF2_MAX_ITERATIONS: u32 = 10_000_000;
+
 pub fn verify_password(password: &str, stored: &str) -> bool {
     let parts: Vec<&str> = stored.split('$').collect();
     if parts.len() != 4 || parts[0] != "pbkdf2" {
         return false;
     }
-    let iter: u32 = parts[1].parse().unwrap_or(0);
+    let Ok(iter) = parts[1].parse::<u32>() else {
+        return false;
+    };
+    if iter == 0 || iter > PBKDF2_MAX_ITERATIONS {
+        return false;
+    }
     let Ok(salt) = hex::decode(parts[2]) else {
         return false;
     };
     let Ok(expected) = hex::decode(parts[3]) else {
         return false;
     };
+    // `hash_password` always emits a 16-byte salt and a 32-byte SHA-256
+    // digest. Rejecting other shapes prevents malformed rows with an empty
+    // digest from trivially accepting every password.
+    if salt.len() < 8 || salt.len() > 64 || expected.len() != 32 {
+        return false;
+    }
     let mut out = vec![0u8; expected.len()];
     pbkdf2::pbkdf2_hmac::<Sha256>(password.as_bytes(), &salt, iter, &mut out);
     constant_time_eq(&out, &expected)
@@ -162,5 +175,37 @@ mod tests {
         assert_eq!(c.sub, "admin");
         assert_eq!(c.role, "admin");
         assert!(verify_token("other", &t).is_none());
+    }
+
+    #[test]
+    fn malformed_password_hash_cannot_verify_any_password() {
+        // Empty digest + empty salt used to make constant_time_eq(&[], &[])
+        // return true for every password.
+        assert!(!verify_password("anything", "pbkdf2$1$00$"));
+        assert!(!verify_password(
+            "anything",
+            "pbkdf2$60000$00112233445566778899aabbccddeeff$"
+        ));
+        // A digest with an unexpected length must not be accepted either.
+        assert!(!verify_password(
+            "anything",
+            "pbkdf2$60000$00112233445566778899aabbccddeeff$00"
+        ));
+        // Zero/absurd iteration counts and short salts are rejected cheaply.
+        assert!(!verify_password(
+            "anything",
+            "pbkdf2$0$00112233445566778899aabbccddeeff$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+        ));
+        assert!(!verify_password(
+            "anything",
+            "pbkdf2$4294967295$00112233445566778899aabbccddeeff$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+        ));
+        assert!(!verify_password(
+            "anything",
+            "pbkdf2$60000$00$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+        ));
+        // Correctly shaped hashes still verify normally.
+        let hash = hash_password("hunter2");
+        assert!(verify_password("hunter2", &hash));
     }
 }

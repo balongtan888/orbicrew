@@ -24,6 +24,58 @@ fn lock<T>(m: &StdMutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Single-pass placeholder expansion for workflow node prompts. Substituted
+/// values (the user's prompt, upstream results, context, workspace path) must
+/// never be scanned again, otherwise text such as `{{context}}` inside a
+/// prompt or an agent result would be replaced unexpectedly.
+fn render_prompt_template(
+    template: &str,
+    prompt: &str,
+    task_id: &str,
+    context: &str,
+    workspace: &str,
+    node_results: &[(String, Option<String>)],
+) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(pos) = rest.find("{{") {
+        out.push_str(&rest[..pos]);
+        let tail = &rest[pos..];
+        if let Some(after) = tail.strip_prefix("{{prompt}}") {
+            out.push_str(prompt);
+            rest = after;
+        } else if let Some(after) = tail.strip_prefix("{{task_id}}") {
+            out.push_str(task_id);
+            rest = after;
+        } else if let Some(after) = tail.strip_prefix("{{context}}") {
+            out.push_str(context);
+            rest = after;
+        } else if let Some(after) = tail.strip_prefix("{{workspace}}") {
+            out.push_str(workspace);
+            rest = after;
+        } else if let Some(after) = tail.strip_prefix("{{nodes.") {
+            if let Some(end) = after.find(".result}}") {
+                let key = &after[..end];
+                if let Some((_, result)) = node_results.iter().find(|(k, _)| k == key) {
+                    out.push_str(result.as_deref().unwrap_or(""));
+                    rest = &after[end + ".result}}".len()..];
+                } else {
+                    out.push_str("{{");
+                    rest = &tail[2..];
+                }
+            } else {
+                out.push_str("{{");
+                rest = &tail[2..];
+            }
+        } else {
+            out.push_str("{{");
+            rest = &tail[2..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct EmitEvent {
     pub task_id: Option<String>,
@@ -947,20 +999,19 @@ impl Orchestrator {
     }
 
     async fn render_node_prompt(&self, task: &TaskRow, node: &NodeRow) -> String {
-        let mut s = node.prompt.clone();
-        s = s.replace("{{prompt}}", &task.prompt);
-        s = s.replace("{{task_id}}", &task.id);
-        s = s.replace("{{context}}", &task.context);
-        let ws = self.workspace_path(&task.id);
-        s = s.replace("{{workspace}}", &ws.to_string_lossy());
+        let ws = self.workspace_path(&task.id).to_string_lossy().into_owned();
         let nodes = self.list_nodes(&task.id).await;
-        for n in &nodes {
-            let key = format!("{{{{nodes.{}.result}}}}", n.node_key);
-            if s.contains(&key) {
-                s = s.replace(&key, n.result.as_deref().unwrap_or(""));
-            }
-        }
-        s
+        render_prompt_template(
+            &node.prompt,
+            &task.prompt,
+            &task.id,
+            &task.context,
+            &ws,
+            &nodes
+                .iter()
+                .map(|n| (n.node_key.clone(), n.result.clone()))
+                .collect::<Vec<_>>(),
+        )
     }
 
     async fn run_node(self: Arc<Self>, task_id: String, node_id: String) {
@@ -1716,5 +1767,31 @@ mod unit_tests {
         let out = collect_artifacts(&root, SystemTime::UNIX_EPOCH);
         assert_eq!(out, vec!["inside.txt".to_string()], "{out:?}");
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn render_prompt_template_does_not_reexpand_substituted_values() {
+        let nodes = vec![
+            ("dev".to_string(), Some("result mentions {{context}} and {{prompt}}".to_string())),
+            ("review".to_string(), None),
+        ];
+        let prompt = "user text with {{context}}, {{workspace}}, {{nodes.dev.result}} and {{prompt}}";
+        let rendered = render_prompt_template(
+            "P={{prompt}} T={{task_id}} C={{context}} W={{workspace}} D={{nodes.dev.result}} R={{nodes.review.result}} U={{unknown}}",
+            prompt,
+            "task_1",
+            "{\"k\":\"v\"}",
+            "/tmp/ws",
+            &nodes,
+        );
+        assert_eq!(
+            rendered,
+            format!(
+                "P={prompt} T=task_1 C={{\"k\":\"v\"}} W=/tmp/ws D=result mentions {{{{context}}}} and {{{{prompt}}}} R= U={{{{unknown}}}}"
+            )
+        );
+        // The user's prompt must remain byte-for-byte intact even though it
+        // contains tokens that look like template placeholders.
+        assert!(rendered.contains(prompt));
     }
 }

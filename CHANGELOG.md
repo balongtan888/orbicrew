@@ -4,6 +4,12 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - 2026-12-29
+
+### Fixed
+- 工作流提示词模板改为单遍替换，用户 prompt、任务上下文、工作区与上游节点结果中出现的 `{{...}}` 不会被二次展开，避免跨节点模板注入；新增回归测试。
+- 密码校验拒绝迭代次数为 0 或超上限、盐长度异常或摘要非 32 字节的畸形哈希，修复空盐空摘要导致任意密码通过的问题；新增畸形哈希回归测试。
+
 ## [0.13.0] - 2026-12-29
 
 ### Fixed
