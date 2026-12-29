@@ -4,6 +4,11 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-12-29
+
+### Fixed
+- 工作流创建时校验固定引用节点所指 Agent 必须存在且处于启用状态，引用禁用 Agent 返回 400；调度执行时对已禁用或不健康 Agent 显式标记节点失败；新增两项端到端回归测试。
+
 ## [0.11.0] - 2026-12-29
 
 ### Fixed

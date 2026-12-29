@@ -879,15 +879,20 @@ async fn delete_completed_task_removes_child_rows_atomically() {
     assert_eq!(body["deleted"], task_id);
     let (st, _) = srv.get(&format!("/api/tasks/{task_id}")).await;
     assert_eq!(st, 404);
-    for table in ["task_events", "task_runs", "task_nodes", "approvals", "tasks"] {
+    for table in [
+        "task_events",
+        "task_runs",
+        "task_nodes",
+        "approvals",
+        "tasks",
+    ] {
         let column = if table == "tasks" { "id" } else { "task_id" };
-        let count: i64 = sqlx::query_scalar(&format!(
-            "SELECT COUNT(*) FROM {table} WHERE {column} = ?"
-        ))
-        .bind(&task_id)
-        .fetch_one(&srv.state.pool)
-        .await
-        .unwrap();
+        let count: i64 =
+            sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table} WHERE {column} = ?"))
+                .bind(&task_id)
+                .fetch_one(&srv.state.pool)
+                .await
+                .unwrap();
         assert_eq!(count, 0, "{table} still has rows for deleted task");
     }
 }
@@ -925,7 +930,9 @@ async fn task_list_filters_counts_and_paginates_in_sql() {
     assert_eq!(failed["tasks"].as_array().unwrap().len(), 1);
     assert_eq!(failed["tasks"][0]["id"], "old-failed");
 
-    let (st, page) = srv.get("/api/tasks?status=completed&limit=2&offset=2").await;
+    let (st, page) = srv
+        .get("/api/tasks?status=completed&limit=2&offset=2")
+        .await;
     assert_eq!(st, 200, "{page}");
     assert_eq!(page["total"], 1005, "{page}");
     assert_eq!(page["limit"], 2);
@@ -971,4 +978,98 @@ async fn approval_status_filter_is_applied_before_limit() {
     let (st, all) = srv.get("/api/approvals").await;
     assert_eq!(st, 200, "{all}");
     assert_eq!(all["approvals"].as_array().unwrap().len(), 200);
+}
+
+#[tokio::test]
+async fn workflow_rejects_disabled_pinned_agent_at_creation() {
+    let srv = start("workflow-disabled-pinned").await;
+    let demo = srv.demo_agent();
+    let disabled = srv
+        .create_agent(json!({
+            "name": "Disabled",
+            "adapter_type": "generic_cli",
+            "config": {"command": demo, "args": ["--mode", "echo", "{{prompt}}"]},
+            "capabilities": ["code"],
+            "enabled": false
+        }))
+        .await;
+    let (st, body) = srv
+        .post(
+            "/api/tasks",
+            json!({
+                "prompt": "pinned disabled",
+                "mode": "workflow",
+                "nodes": [{
+                    "node_key": "a",
+                    "name": "A",
+                    "prompt": "{{prompt}}",
+                    "agent_id": disabled
+                }]
+            }),
+        )
+        .await;
+    assert_eq!(st, 400, "{body}");
+    assert!(
+        body["detail"]
+            .as_str()
+            .unwrap_or("")
+            .contains("disabled agent"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn workflow_fails_pinned_node_if_agent_disabled_before_run() {
+    let srv = start("workflow-disabled-runtime").await;
+    let demo = srv.demo_agent();
+    let gate = srv
+        .create_agent(demo_cli_agent(
+            &demo,
+            "Gate",
+            &["code"],
+            5,
+            &["--mode", "sleep", "--sleep-ms", "1200", "--tag", "gate"],
+        ))
+        .await;
+    let target = srv
+        .create_agent(demo_cli_agent(
+            &demo,
+            "Target",
+            &["code"],
+            5,
+            &["--mode", "echo", "--tag", "target"],
+        ))
+        .await;
+    let task_id = srv
+        .create_task(json!({
+            "title": "disable before node runs",
+            "prompt": "two staged nodes",
+            "mode": "workflow",
+            "nodes": [
+                {"node_key": "a", "name": "Gate", "prompt": "{{prompt}}", "agent_id": gate},
+                {"node_key": "b", "name": "Target", "prompt": "{{prompt}}", "agent_id": target, "depends_on": ["a"]}
+            ]
+        }))
+        .await;
+    let (st, body) = srv
+        .patch(&format!("/api/agents/{target}"), json!({"enabled": false}))
+        .await;
+    assert_eq!(st, 200, "{body}");
+    let done = srv
+        .wait_task(&task_id, &["completed", "failed"], Duration::from_secs(20))
+        .await;
+    assert_eq!(done["status"], "failed", "{done}");
+    let b = node(&done, "b");
+    assert_eq!(b["status"], "failed", "{b}");
+    assert!(
+        b["error"].as_str().unwrap_or("").contains("disabled"),
+        "{b}"
+    );
+    let runs = done["runs"].as_array().unwrap();
+    assert_eq!(
+        runs.len(),
+        1,
+        "disabled node must not launch a run: {runs:?}"
+    );
+    assert_eq!(runs[0]["agent_id"], gate);
 }

@@ -979,6 +979,15 @@ impl Orchestrator {
         // resolve agent
         let agent: AgentRow = if let Some(aid) = node.agent_id.clone() {
             match self.get_agent(&aid).await {
+                Some(a) if a.enabled == 0 => {
+                    self.fail_node(&node, "assigned agent is disabled").await;
+                    return;
+                }
+                Some(a) if a.health == "unhealthy" => {
+                    self.fail_node(&node, "assigned agent health is unhealthy")
+                        .await;
+                    return;
+                }
                 Some(a) => a,
                 None => {
                     self.fail_node(&node, "assigned agent not found").await;
@@ -1014,14 +1023,12 @@ impl Orchestrator {
                 // below serializes execution once an agent has capacity.
                 tokio::time::sleep(Duration::from_millis(150)).await;
             };
-            let _ = sqlx::query(
-                "UPDATE task_nodes SET agent_id=?, routing_reason=? WHERE id=?",
-            )
-            .bind(&a.id)
-            .bind(&reason)
-            .bind(&node.id)
-            .execute(&self.pool)
-            .await;
+            let _ = sqlx::query("UPDATE task_nodes SET agent_id=?, routing_reason=? WHERE id=?")
+                .bind(&a.id)
+                .bind(&reason)
+                .bind(&node.id)
+                .execute(&self.pool)
+                .await;
             self.emit(EmitEvent {
                 task_id: Some(task_id.clone()),
                 node_id: Some(node_id.clone()),

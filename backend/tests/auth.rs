@@ -241,7 +241,10 @@ async fn auth_enabled_login_and_rbac() {
         None,
     )
     .await;
-    assert_eq!(st, 401, "deleted user's token must be rejected: {after_delete}");
+    assert_eq!(
+        st, 401,
+        "deleted user's token must be rejected: {after_delete}"
+    );
     let (st, me) = req_with_token(
         &srv,
         reqwest::Method::GET,

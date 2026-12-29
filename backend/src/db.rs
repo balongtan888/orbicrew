@@ -276,7 +276,6 @@ pub async fn audit(
     .await;
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,7 +307,10 @@ mod tests {
             version: "test".into(),
         };
         let pool = init_pool(&settings).await.unwrap();
-        assert!(path.exists(), "database must be created at the literal path");
+        assert!(
+            path.exists(),
+            "database must be created at the literal path"
+        );
         let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM settings")
             .fetch_one(&pool)
             .await

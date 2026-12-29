@@ -169,6 +169,29 @@ async fn all_agents(state: &AppState) -> Vec<AgentRow> {
         .unwrap_or_default()
 }
 
+fn validate_plan_agents(nodes: &[PlanNode], agents: &[AgentRow]) -> Result<(), String> {
+    for n in nodes {
+        if let Some(aid) = &n.agent_id {
+            match agents.iter().find(|a| &a.id == aid) {
+                Some(a) if a.enabled == 1 => {}
+                Some(_) => {
+                    return Err(format!(
+                        "node `{}` references disabled agent `{aid}`",
+                        n.node_key
+                    ))
+                }
+                None => {
+                    return Err(format!(
+                        "node `{}` references unknown agent `{aid}`",
+                        n.node_key
+                    ))
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct PlanReq {
     pub prompt: String,
@@ -254,17 +277,7 @@ pub async fn create_task(
                 .collect()
         };
         let nodes = validate_plan_nodes(plan_nodes).map_err(ApiError::bad_request)?;
-        // validate agent references
-        for n in &nodes {
-            if let Some(aid) = &n.agent_id {
-                if !agents.iter().any(|a| &a.id == aid) {
-                    return Err(ApiError::bad_request(format!(
-                        "node `{}` references unknown agent `{aid}`",
-                        n.node_key
-                    )));
-                }
-            }
-        }
+        validate_plan_agents(&nodes, &agents).map_err(ApiError::bad_request)?;
         ("workflow".to_string(), nodes, None, vec![])
     } else if mode_in == "workflow" {
         // workflow without explicit nodes -> auto plan
@@ -274,6 +287,7 @@ pub async fn create_task(
                 .nodes,
         )
         .map_err(ApiError::bad_request)?;
+        validate_plan_agents(&nodes, &agents).map_err(ApiError::bad_request)?;
         ("workflow".to_string(), nodes, None, vec![])
     } else if mode_in == "manual" {
         let aid = req

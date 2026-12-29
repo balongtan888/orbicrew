@@ -72,12 +72,11 @@ pub async fn auth_mw(State(state): State<Arc<AppState>>, mut req: Request, next:
     // Tokens are stateless, so verify the account still exists, is enabled and
     // still has the role embedded in the token. Otherwise deleting/disabling a
     // user (or changing their role) would leave their token live for 7 days.
-    let account = sqlx::query_as::<_, (String, i64)>(
-        "SELECT role, disabled FROM users WHERE username = ?",
-    )
-    .bind(&claims.sub)
-    .fetch_optional(&state.pool)
-    .await;
+    let account =
+        sqlx::query_as::<_, (String, i64)>("SELECT role, disabled FROM users WHERE username = ?")
+            .bind(&claims.sub)
+            .fetch_optional(&state.pool)
+            .await;
     match account {
         Ok(Some((role, disabled))) if disabled == 0 && role == claims.role => {}
         Ok(_) => {

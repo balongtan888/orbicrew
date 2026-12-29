@@ -340,7 +340,11 @@ mod tests {
     #[test]
     fn eligible_agent_ignores_load_but_honors_exclusions() {
         let agents = vec![agent("a", &["code"], 5, 1, "healthy")];
-        assert!(has_eligible_agent(&agents, &["code".into()], &HashSet::new()));
+        assert!(has_eligible_agent(
+            &agents,
+            &["code".into()],
+            &HashSet::new()
+        ));
         let mut exclude = HashSet::new();
         exclude.insert("a".to_string());
         assert!(!has_eligible_agent(&agents, &["code".into()], &exclude));
