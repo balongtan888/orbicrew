@@ -4,6 +4,11 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] — 2026-12-29
+
+### Changed
+- `dispatch_pending` 用一次 `GROUP BY` 查询获取待处理任务的节点数，替代每任务一次 `COUNT(*)`；已分配任务从 agents 快照按 id 查找，去掉逐任务的 agents 查询；用本地 busy 集合减少锁竞争。
+
 ## [0.3.0] — 2026-12-28
 
 ### Changed

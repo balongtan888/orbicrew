@@ -393,8 +393,24 @@ impl Orchestrator {
             .fetch_all(&self.pool)
             .await
             .unwrap_or_default();
+        let agents_by_id: HashMap<&str, &AgentRow> =
+            agents.iter().map(|a| (a.id.as_str(), a)).collect();
+        // One grouped query replaces the per-task COUNT(*) query (N+1).
+        let node_counts: HashMap<String, i64> = sqlx::query_as(
+            "SELECT task_id, COUNT(*) FROM task_nodes
+             WHERE task_id IN (
+                 SELECT id FROM tasks WHERE status='pending'
+                 ORDER BY priority DESC, created_at ASC LIMIT 50
+             )
+             GROUP BY task_id",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
 
-        {
+        let mut busy: HashSet<String> = {
             let mut handles = self.task_handles.lock().await;
             let finished: Vec<String> = handles
                 .iter()
@@ -404,18 +420,14 @@ impl Orchestrator {
             for k in finished {
                 handles.remove(&k);
             }
-        }
+            handles.keys().cloned().collect()
+        };
 
         for mut task in tasks {
-            if self.task_handles.lock().await.contains_key(&task.id) {
+            if busy.contains(&task.id) {
                 continue;
             }
-            let node_count: i64 =
-                sqlx::query_scalar("SELECT COUNT(*) FROM task_nodes WHERE task_id = ?")
-                    .bind(&task.id)
-                    .fetch_one(&self.pool)
-                    .await
-                    .unwrap_or(0);
+            let node_count = node_counts.get(&task.id).copied().unwrap_or(0);
 
             if task.mode == "workflow" || node_count > 0 {
                 let _ = sqlx::query("UPDATE tasks SET status='running', started_at=COALESCE(started_at, ?), attempt=attempt+1 WHERE id=?")
@@ -430,6 +442,7 @@ impl Orchestrator {
                     .lock()
                     .await
                     .insert(task.id.clone(), handle);
+                busy.insert(task.id.clone());
                 continue;
             }
 
@@ -471,7 +484,7 @@ impl Orchestrator {
             }
 
             let agent_id = task.agent_id.clone().unwrap();
-            let Some(agent) = self.get_agent(&agent_id).await else {
+            let Some(agent) = agents_by_id.get(agent_id.as_str()).copied() else {
                 self.fail_task_now(&task.id, &format!("agent `{agent_id}` is not configured"))
                     .await;
                 continue;
@@ -527,6 +540,7 @@ impl Orchestrator {
                 .lock()
                 .await
                 .insert(task.id.clone(), handle);
+            busy.insert(task.id.clone());
         }
         Ok(())
     }
