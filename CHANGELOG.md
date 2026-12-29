@@ -4,6 +4,12 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-29
+
+### Fixed
+- SQLite 初始化改用 `SqliteConnectOptions::filename` 直接传入数据库路径，不再经 `sqlite://` URL 解析，修复数据目录含 `?`、`#` 等字符时连接到错误文件或失败的问题；新增特殊路径回归测试。
+- 工作流计划校验对 `depends_on` 去重后再做 Kahn 拓扑排序，修复重复依赖导致入度无法归零而误报“依赖环”的问题；新增重复依赖回归测试。
+
 ## [0.9.0] - 2026-12-29
 
 ### Fixed

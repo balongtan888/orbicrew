@@ -2,7 +2,6 @@
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::SqlitePool;
-use std::str::FromStr;
 
 use crate::config::Settings;
 use crate::crypto::{hash_password, now_iso, verify_password};
@@ -162,8 +161,11 @@ pub async fn init_pool(settings: &Settings) -> Result<SqlitePool, sqlx::Error> {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let opts = SqliteConnectOptions::from_str(&format!("sqlite://{}", path.display()))
-        .unwrap_or_else(|_| SqliteConnectOptions::new().filename(&path))
+    // Use the path directly instead of round-tripping it through a SQLite
+    // URL: characters such as `?` or `#` in a data directory would otherwise
+    // be parsed as URL query/fragment delimiters and open the wrong file.
+    let opts = SqliteConnectOptions::new()
+        .filename(&path)
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
         .busy_timeout(std::time::Duration::from_secs(10));
@@ -272,4 +274,47 @@ pub async fn audit(
     .bind(detail.to_string())
     .execute(pool)
     .await;
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn init_pool_uses_literal_path_with_url_special_characters() {
+        let root = std::env::temp_dir().join(format!(
+            "orbicrew-db-special-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let path = root.join("db?#special.sqlite");
+        let settings = Settings {
+            data_dir: root.clone(),
+            database_url: format!("sqlite://{}", path.display()),
+            secret_key: "test-secret".into(),
+            auth_enabled: false,
+            admin_user: "admin".into(),
+            admin_password: "test".into(),
+            plugins_dir: root.join("plugins"),
+            frontend_dist: root.join("dist"),
+            workspace_root: root.join("workspaces"),
+            default_timeout_sec: 600,
+            default_max_retries: 1,
+            planner_base_url: None,
+            planner_api_key: None,
+            planner_model: None,
+            host: "127.0.0.1".into(),
+            port: 0,
+            version: "test".into(),
+        };
+        let pool = init_pool(&settings).await.unwrap();
+        assert!(path.exists(), "database must be created at the literal path");
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM settings")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(count >= 4);
+        pool.close().await;
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

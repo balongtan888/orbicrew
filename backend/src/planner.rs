@@ -348,8 +348,12 @@ pub fn validate_plan_nodes(nodes: Vec<PlanNode>) -> Result<Vec<PlanNode>, String
     }
     let mut out = nodes;
     for n in &mut out {
+        // Drop unknown/self references and deduplicate repeated dependencies:
+        // the Kahn pass below counts `depends_on.len()`, so a duplicate would
+        // leave a permanent in-degree and report a false dependency cycle.
+        let mut unique = HashSet::new();
         n.depends_on
-            .retain(|d| seen.contains(d) && d != &n.node_key);
+            .retain(|d| seen.contains(d) && d != &n.node_key && unique.insert(d.clone()));
         if n.prompt.trim().is_empty() {
             n.prompt = "{{prompt}}".into();
         }
@@ -522,6 +526,34 @@ mod tests {
         assert_eq!(plan.nodes.len(), 4);
         assert_eq!(plan.nodes[3].depends_on.len(), 3);
         assert!(validate_plan_nodes(plan.nodes).is_ok());
+    }
+
+    #[test]
+    fn repeated_dependencies_are_deduplicated_without_false_cycle() {
+        let nodes = vec![
+            PlanNode {
+                node_key: "a".into(),
+                name: "a".into(),
+                prompt: "p".into(),
+                agent_id: None,
+                required_capabilities: vec![],
+                depends_on: vec![],
+                writes: vec![],
+                max_retries: None,
+            },
+            PlanNode {
+                node_key: "b".into(),
+                name: "b".into(),
+                prompt: "p".into(),
+                agent_id: None,
+                required_capabilities: vec![],
+                depends_on: vec!["a".into(), "a".into(), "missing".into(), "b".into()],
+                writes: vec![],
+                max_retries: None,
+            },
+        ];
+        let normalized = validate_plan_nodes(nodes).expect("acyclic plan must validate");
+        assert_eq!(normalized[1].depends_on, vec!["a".to_string()]);
     }
 
     #[test]
