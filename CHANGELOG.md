@@ -4,6 +4,11 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-29
+
+### Fixed
+- 任务产物收集改用 `symlink_metadata` 并跳过所有符号链接，防止任务工作区内的链接泄露外部文件，也避免目录链接成环导致遍历卡死或递归溢出；新增符号链接隔离回归测试。
+
 ## [0.8.0] — 2026-12-29
 
 ### Fixed

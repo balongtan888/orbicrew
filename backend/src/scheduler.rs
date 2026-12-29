@@ -165,7 +165,17 @@ fn collect_artifacts(workspace: &Path, since: SystemTime) -> Vec<String> {
         for e in entries.flatten() {
             let p = e.path();
             let name = e.file_name().to_string_lossy().to_string();
-            if p.is_dir() {
+            // lstat instead of stat: never follow symlinks. A task can create
+            // a symlink to outside the workspace (or a directory cycle), which
+            // must not leak into the artifact list or hang the walker.
+            let Ok(meta) = std::fs::symlink_metadata(&p) else {
+                continue;
+            };
+            let ft = meta.file_type();
+            if ft.is_symlink() {
+                continue;
+            }
+            if ft.is_dir() {
                 if matches!(
                     name.as_str(),
                     ".git" | "node_modules" | "target" | ".orbicrew"
@@ -173,7 +183,7 @@ fn collect_artifacts(workspace: &Path, since: SystemTime) -> Vec<String> {
                     continue;
                 }
                 walk(&p, root, since, out);
-            } else if let Ok(meta) = e.metadata() {
+            } else if ft.is_file() {
                 if let Ok(modified) = meta.modified() {
                     if modified >= since {
                         if let Ok(rel) = p.strip_prefix(root) {
@@ -1656,5 +1666,31 @@ impl Orchestrator {
             .await;
         }
         Ok(json!({"id": approval_id, "status": new_status, "task_id": appr.task_id}))
+    }
+}
+
+#[cfg(test)]
+mod unit_tests {
+    use super::*;
+
+    #[test]
+    fn collect_artifacts_does_not_follow_symlinks() {
+        let base = std::env::temp_dir().join(format!("orbicrew-artifacts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("workspace");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(outside.join("nested")).unwrap();
+        std::fs::write(root.join("inside.txt"), "ok").unwrap();
+        std::fs::write(outside.join("secret.txt"), "secret").unwrap();
+        std::fs::write(outside.join("nested/secret2.txt"), "secret").unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&outside, root.join("link-dir")).unwrap();
+            std::os::unix::fs::symlink(outside.join("secret.txt"), root.join("link-file")).unwrap();
+        }
+        let out = collect_artifacts(&root, SystemTime::UNIX_EPOCH);
+        assert_eq!(out, vec!["inside.txt".to_string()], "{out:?}");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
