@@ -4,6 +4,11 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] — 2026-12-29
+
+### Fixed
+- `DELETE /api/tasks/:id` 改为单事务删除 `task_events`、`task_runs`、`task_nodes`、`approvals` 与 `tasks`，避免中途失败留下半删除状态或孤儿行；新增端到端删除清理回归测试。
+
 ## [0.4.0] — 2026-12-29
 
 ### Changed

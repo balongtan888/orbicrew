@@ -784,3 +784,54 @@ async fn plugin_sidecar_adapter_needs_no_core_changes() {
         "{ev:?}"
     );
 }
+
+#[tokio::test]
+async fn delete_completed_task_removes_child_rows_atomically() {
+    let srv = start("delete-task").await;
+    let demo = srv.demo_agent();
+    let agent = srv
+        .create_agent(demo_cli_agent(
+            &demo,
+            "EchoDelete",
+            &["general"],
+            5,
+            &["--mode", "echo", "--tag", "del"],
+        ))
+        .await;
+    let task_id = srv
+        .create_task(json!({
+            "title": "to delete",
+            "prompt": "delete me",
+            "mode": "manual",
+            "agent_id": agent
+        }))
+        .await;
+    let done = srv
+        .wait_task(&task_id, &["completed", "failed"], Duration::from_secs(20))
+        .await;
+    assert_eq!(done["status"], "completed", "{done}");
+    let events_before: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM task_events WHERE task_id = ?")
+            .bind(&task_id)
+            .fetch_one(&srv.state.pool)
+            .await
+            .unwrap();
+    assert!(events_before > 0);
+
+    let (st, body) = srv.delete(&format!("/api/tasks/{task_id}")).await;
+    assert_eq!(st, 200, "{body}");
+    assert_eq!(body["deleted"], task_id);
+    let (st, _) = srv.get(&format!("/api/tasks/{task_id}")).await;
+    assert_eq!(st, 404);
+    for table in ["task_events", "task_runs", "task_nodes", "approvals", "tasks"] {
+        let column = if table == "tasks" { "id" } else { "task_id" };
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT COUNT(*) FROM {table} WHERE {column} = ?"
+        ))
+        .bind(&task_id)
+        .fetch_one(&srv.state.pool)
+        .await
+        .unwrap();
+        assert_eq!(count, 0, "{table} still has rows for deleted task");
+    }
+}

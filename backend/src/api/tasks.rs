@@ -602,31 +602,23 @@ pub async fn delete_task(
             task.status
         )));
     }
-    sqlx::query("DELETE FROM task_events WHERE task_id = ?")
-        .bind(&id)
-        .execute(&state.pool)
-        .await
-        .map_err(super::db_err)?;
-    sqlx::query("DELETE FROM task_runs WHERE task_id = ?")
-        .bind(&id)
-        .execute(&state.pool)
-        .await
-        .map_err(super::db_err)?;
-    sqlx::query("DELETE FROM task_nodes WHERE task_id = ?")
-        .bind(&id)
-        .execute(&state.pool)
-        .await
-        .map_err(super::db_err)?;
-    sqlx::query("DELETE FROM approvals WHERE task_id = ?")
-        .bind(&id)
-        .execute(&state.pool)
-        .await
-        .map_err(super::db_err)?;
-    sqlx::query("DELETE FROM tasks WHERE id = ?")
-        .bind(&id)
-        .execute(&state.pool)
-        .await
-        .map_err(super::db_err)?;
+    // Delete all child rows and the task in one transaction so a failure
+    // halfway cannot leave a task without events/runs/nodes (or orphan rows).
+    let mut tx = state.pool.begin().await.map_err(super::db_err)?;
+    for sql in [
+        "DELETE FROM task_events WHERE task_id = ?",
+        "DELETE FROM task_runs WHERE task_id = ?",
+        "DELETE FROM task_nodes WHERE task_id = ?",
+        "DELETE FROM approvals WHERE task_id = ?",
+        "DELETE FROM tasks WHERE id = ?",
+    ] {
+        sqlx::query(sql)
+            .bind(&id)
+            .execute(&mut *tx)
+            .await
+            .map_err(super::db_err)?;
+    }
+    tx.commit().await.map_err(super::db_err)?;
     Ok(Json(json!({"deleted": id})))
 }
 
