@@ -4,6 +4,12 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - 2026-12-30
+
+### Fixed
+- 子进程超时/取消在宽限期内未退出时同时向整个进程组发送 SIGKILL，且子进程退出后对 stdout/stderr 读取任务增加 1 秒排空上限并中止，修复后台后代继承管道导致 `run_process` 永久挂起的问题；新增顽固进程组超时回归测试。
+- 插件命令解析把反斜杠 `\` 也视为相对路径分隔符，修复 Windows 下 `bin\agent.exe` 等命令未相对插件清单目录解析、转而依赖 PATH 查找的问题；新增回归测试。
+
 ## [0.15.0] - 2026-12-30
 
 ### Fixed

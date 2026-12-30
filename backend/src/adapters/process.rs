@@ -199,7 +199,7 @@ pub async fn run_process(
     let stdout_buf = Arc::new(tokio::sync::Mutex::new(String::new()));
     let stderr_buf = Arc::new(tokio::sync::Mutex::new(String::new()));
 
-    let out_task = {
+    let mut out_task = {
         let buf = stdout_buf.clone();
         let tx = tx.clone();
         let cb = on_stdout_line.clone();
@@ -225,7 +225,7 @@ pub async fn run_process(
         })
     };
 
-    let err_task = {
+    let mut err_task = {
         let buf = stderr_buf.clone();
         let tx = tx.clone();
         let cb = on_stderr_line.clone();
@@ -270,6 +270,10 @@ pub async fn run_process(
                     Ok(res) => exit_status = res.ok(),
                     Err(_) => {
                         let _ = child.start_kill();
+                        // Killing only the direct child leaves descendants in
+                        // its process group able to hold stdout/stderr pipes
+                        // open; kill the whole group as well.
+                        signal_group(pid, libc::SIGKILL);
                         exit_status = child.wait().await.ok();
                     }
                 }
@@ -281,6 +285,10 @@ pub async fn run_process(
                     Ok(res) => exit_status = res.ok(),
                     Err(_) => {
                         let _ = child.start_kill();
+                        // Killing only the direct child leaves descendants in
+                        // its process group able to hold stdout/stderr pipes
+                        // open; kill the whole group as well.
+                        signal_group(pid, libc::SIGKILL);
                         exit_status = child.wait().await.ok();
                     }
                 }
@@ -288,8 +296,23 @@ pub async fn run_process(
         }
     }
 
-    let _ = out_task.await;
-    let _ = err_task.await;
+    // A child can exit while a background descendant still inherited its
+    // stdout/stderr pipes, which would make these readers wait forever.
+    // Give normal output a short drain window, then abort the readers.
+    if tokio::time::timeout(Duration::from_secs(1), &mut out_task)
+        .await
+        .is_err()
+    {
+        out_task.abort();
+        let _ = out_task.await;
+    }
+    if tokio::time::timeout(Duration::from_secs(1), &mut err_task)
+        .await
+        .is_err()
+    {
+        err_task.abort();
+        let _ = err_task.await;
+    }
 
     let stdout = stdout_buf.lock().await.clone();
     let stderr = stderr_buf.lock().await.clone();
@@ -312,4 +335,34 @@ pub fn tail(s: &str, max_chars: usize) -> String {
     }
     let skip = trimmed.chars().count() - max_chars;
     trimmed.chars().skip(skip).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn timeout_kills_stubborn_group_and_does_not_hang_on_inherited_pipes() {
+        let spec = ProcessSpec {
+            program: "sh".into(),
+            args: vec![
+                "-c".into(),
+                "trap '' TERM; (trap '' TERM; sleep 30) & wait".into(),
+            ],
+            cwd: None,
+            env: vec![],
+            stdin_text: None,
+            timeout_sec: 1,
+        };
+        let started = Instant::now();
+        let outcome = tokio::time::timeout(
+            Duration::from_secs(7),
+            run_process(spec, None, Arc::new(ProcessControl::new()), None, None),
+        )
+        .await
+        .expect("run_process must return even when a descendant inherited the pipes");
+        assert!(outcome.timed_out);
+        assert!(started.elapsed() < Duration::from_secs(7));
+    }
 }

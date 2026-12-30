@@ -100,7 +100,10 @@ impl PluginAdapter {
         }
         let program = command.remove(0);
         let p = Path::new(&program);
-        let program = if p.is_relative() && program.contains('/') || program.starts_with('.') {
+        let program = if p.is_relative()
+            && (program.contains('/') || program.contains('\\'))
+            || program.starts_with('.')
+        {
             let dir = self
                 .manifest_path
                 .parent()
@@ -335,5 +338,35 @@ impl AgentAdapter for PluginAdapter {
             Some(ctl) => ctl.resume(),
             None => Err("no active process".into()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relative_plugin_commands_with_backslash_separators_resolve_from_manifest_dir() {
+        let adapter = PluginAdapter::new(
+            PluginManifest {
+                adapter_type: "demo".into(),
+                name: "Demo".into(),
+                description: String::new(),
+                command: vec!["bin\\agent.exe".into(), "--stdio".into()],
+                capabilities: vec![],
+                config_schema: Value::Null,
+                secrets_schema: Value::Null,
+            },
+            PathBuf::from("/opt/plugins/demo/manifest.json"),
+            json!({}),
+            json!({}),
+        );
+        let (program, args) = adapter.resolved();
+        let expected = Path::new("/opt/plugins/demo")
+            .join("bin\\agent.exe")
+            .to_string_lossy()
+            .to_string();
+        assert_eq!(program, expected);
+        assert_eq!(args, vec!["--stdio".to_string()]);
     }
 }
