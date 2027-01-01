@@ -4,6 +4,12 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.17.0] - 2027-01-01
+
+### Fixed
+- 创建 Agent 时名称先去首尾空白并持久化规范化结果，更新 Agent 时拒绝空白名称，修复可通过 PATCH 把 Agent 改名为空或保存带空白名称的问题；新增端到端回归测试。
+- HTTP API 适配器读取响应改为流式累计并限制 8 MiB（先检查 Content-Length），同时响应体读取阶段支持取消令牌，修复超大响应耗尽内存及取消后仍等待响应体的问题；新增超大响应回归测试。
+
 ## [0.16.0] - 2026-12-30
 
 ### Fixed

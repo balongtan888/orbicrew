@@ -1073,3 +1073,20 @@ async fn workflow_fails_pinned_node_if_agent_disabled_before_run() {
     );
     assert_eq!(runs[0]["agent_id"], gate);
 }
+
+#[tokio::test]
+async fn agent_names_are_trimmed_and_blank_updates_are_rejected() {
+    let srv = start("agent-name").await;
+    let demo = srv.demo_agent();
+    let mut body = demo_cli_agent(&demo, "  Worker  ", &["general"], 5, &["--mode", "echo"]);
+    let id = srv.create_agent(body.take()).await;
+    let (_, created) = srv.get(&format!("/api/agents/{id}")).await;
+    assert_eq!(created["agent"]["name"], "Worker", "{created}");
+
+    let (st, err) = srv
+        .patch(&format!("/api/agents/{id}"), json!({"name": "   "}))
+        .await;
+    assert_eq!(st, 400, "blank rename must be rejected: {err}");
+    let (_, after) = srv.get(&format!("/api/agents/{id}")).await;
+    assert_eq!(after["agent"]["name"], "Worker");
+}

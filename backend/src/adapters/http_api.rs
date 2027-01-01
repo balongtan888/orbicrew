@@ -33,6 +33,10 @@ pub fn info() -> AdapterInfo {
     }
 }
 
+/// Upper bound for an HTTP API agent response body so a misbehaving endpoint
+/// cannot exhaust host memory with one reply.
+const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
+
 pub fn json_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
     if path.trim().is_empty() {
         return Some(value);
@@ -133,8 +137,39 @@ impl AgentAdapter for HttpApiAdapter {
             Ok(r) => r,
             Err(e) => return RunResult::fail(format!("request failed: {e}")),
         };
+        let mut resp = resp;
         let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
+        if let Some(len) = resp.content_length() {
+            if len > MAX_RESPONSE_BYTES as u64 {
+                return RunResult::fail(format!(
+                    "HTTP {}: response exceeds {MAX_RESPONSE_BYTES} bytes",
+                    status.as_u16()
+                ));
+            }
+        }
+        let mut body_bytes: Vec<u8> = Vec::new();
+        loop {
+            let chunk = tokio::select! {
+                _ = self.cancel_token.cancelled() => return RunResult { success: false, error: Some("cancelled".into()), ..Default::default() },
+                c = resp.chunk() => c,
+            };
+            match chunk {
+                Ok(Some(bytes)) => {
+                    if body_bytes.len().saturating_add(bytes.len()) > MAX_RESPONSE_BYTES {
+                        return RunResult::fail(format!(
+                            "HTTP {}: response exceeds {MAX_RESPONSE_BYTES} bytes",
+                            status.as_u16()
+                        ));
+                    }
+                    body_bytes.extend_from_slice(&bytes);
+                }
+                Ok(None) => break,
+                Err(e) => {
+                    return RunResult::fail(format!("read response failed: {e}"));
+                }
+            }
+        }
+        let text = String::from_utf8_lossy(&body_bytes).into_owned();
         let _ = tx.send(AdapterEvent::Log(format!(
             "HTTP {} ({} bytes)",
             status.as_u16(),

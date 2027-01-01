@@ -150,7 +150,8 @@ pub async fn create_agent(
     State(state): State<Arc<AppState>>,
     Json(req): Json<AgentCreate>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
-    if req.name.trim().is_empty() {
+    let name = req.name.trim().to_string();
+    if name.is_empty() {
         return Err(ApiError::bad_request("agent name is required"));
     }
     if state.registry.get(&req.adapter_type).is_none() {
@@ -176,7 +177,7 @@ pub async fn create_agent(
         "INSERT INTO agents(id, name, vendor, kind, adapter_type, description, config, secrets_enc, secret_keys, capabilities, concurrency_limit, priority, enabled, health, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)",
     )
     .bind(&id)
-    .bind(&req.name)
+    .bind(&name)
     .bind(req.vendor.clone().unwrap_or_default())
     .bind(&kind)
     .bind(&req.adapter_type)
@@ -199,7 +200,7 @@ pub async fn create_agent(
         "agent.create",
         "agent",
         &id,
-        json!({"name": req.name, "adapter_type": req.adapter_type}),
+        json!({"name": name, "adapter_type": req.adapter_type}),
     )
     .await;
     let a = sqlx::query_as::<_, AgentRow>("SELECT * FROM agents WHERE id = ?")
@@ -251,7 +252,10 @@ pub async fn update_agent(
         .map_err(super::db_err)?
         .ok_or_else(|| ApiError::not_found("agent not found"))?;
 
-    let name = req.name.unwrap_or(current.name);
+    let name = req.name.unwrap_or(current.name).trim().to_string();
+    if name.is_empty() {
+        return Err(ApiError::bad_request("agent name is required"));
+    }
     let vendor = req.vendor.unwrap_or(current.vendor);
     let kind = req.kind.unwrap_or(current.kind);
     let adapter_type = req.adapter_type.unwrap_or(current.adapter_type);

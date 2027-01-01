@@ -84,6 +84,10 @@ async fn start_mock() -> String {
             }),
         )
         .route(
+            "/huge",
+            get(|| async { "x".repeat(8 * 1024 * 1024 + 1024) }),
+        )
+        .route(
             "/custom",
             post(|AxJson(body): AxJson<Value>| async move {
                 let prompt = body["prompt"].as_str().unwrap_or("").to_string();
@@ -282,4 +286,32 @@ async fn auto_route_can_pick_protocol_and_cli_agents_by_capability() {
     assert_eq!(d["status"], "completed", "{d}");
     assert_eq!(d["agent_name"], "A2A Researcher", "{d}");
     assert!(d["result"].as_str().unwrap().contains("a2a-mock"));
+}
+
+#[tokio::test]
+async fn http_api_adapter_rejects_oversized_response() {
+    let srv = start("http-huge").await;
+    let mock = start_mock().await;
+    let agent = srv
+        .create_agent(json!({
+            "name": "Huge HTTP",
+            "vendor": "Mock",
+            "adapter_type": "http_api",
+            "config": {"url": format!("{mock}/huge"), "method": "GET"},
+            "capabilities": ["writing"],
+            "priority": 10
+        }))
+        .await;
+    let tid = srv
+        .create_task(json!({"prompt": "big response", "mode": "manual", "agent_id": agent}))
+        .await;
+    let done = srv
+        .wait_task(&tid, &["completed", "failed"], Duration::from_secs(20))
+        .await;
+    assert_eq!(done["status"], "failed", "{done}");
+    let combined = format!("{done}");
+    assert!(
+        combined.contains("response exceeds"),
+        "oversized response must fail with a size error: {combined}"
+    );
 }
