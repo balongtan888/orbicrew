@@ -1090,3 +1090,53 @@ async fn agent_names_are_trimmed_and_blank_updates_are_rejected() {
     let (_, after) = srv.get(&format!("/api/agents/{id}")).await;
     assert_eq!(after["agent"]["name"], "Worker");
 }
+
+#[tokio::test]
+async fn task_search_and_audit_filter_features() {
+    let srv = start("task-search-audit").await;
+    let mut tx = srv.state.pool.begin().await.unwrap();
+    for (id, title, prompt, agent) in [
+        ("t-search-1", "Quarterly Report", "summarize sales", Some("agent-a")),
+        ("t-search-2", "Deploy notes", "contains NEEDLE token", Some("agent-b")),
+        ("t-search-3", "Unrelated", "plain text", Some("agent-a")),
+    ] {
+        sqlx::query(
+            "INSERT INTO tasks(id, title, prompt, mode, status, priority, agent_id, created_at) VALUES(?, ?, ?, 'auto', 'completed', 0, ?, '2027-01-02T00:00:00.000Z')",
+        )
+        .bind(id)
+        .bind(title)
+        .bind(prompt)
+        .bind(agent)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO audit_logs(ts, actor, action, resource_type, resource_id, detail) VALUES('2027-01-02T00:00:00.000Z','test','custom.one','task','t1','{}'),('2027-01-02T00:00:01.000Z','test','custom.two','task','t2','{}'),('2027-01-02T00:00:02.000Z','test','custom.one','task','t3','{}')",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (st, body) = srv.get("/api/tasks?q=needle").await;
+    assert_eq!(st, 200, "{body}");
+    assert_eq!(body["total"], 1, "{body}");
+    assert_eq!(body["tasks"][0]["id"], "t-search-2");
+
+    let (st, body) = srv.get("/api/tasks?agent_id=agent-a&limit=1").await;
+    assert_eq!(st, 200, "{body}");
+    assert_eq!(body["total"], 2, "{body}");
+    assert_eq!(body["tasks"].as_array().unwrap().len(), 1);
+
+    let (st, body) = srv.get("/api/tasks?q=NEEDLE&agent_id=agent-a").await;
+    assert_eq!(st, 200, "{body}");
+    assert_eq!(body["total"], 0, "{body}");
+
+    let (st, body) = srv.get("/api/audit?action=custom.one&limit=1").await;
+    assert_eq!(st, 200, "{body}");
+    let logs = body["logs"].as_array().unwrap();
+    assert_eq!(logs.len(), 1, "{body}");
+    assert_eq!(logs[0]["action"], "custom.one");
+    assert_eq!(logs[0]["resource_id"], "t3");
+}

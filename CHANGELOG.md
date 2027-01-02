@@ -4,6 +4,12 @@ All notable changes to OrbiCrew are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.18.0] - 2027-01-02
+
+### Added
+- 任务列表新增查询参数 `q`（在 title 与 prompt 中做大小写不敏感的字面子串搜索）与 `agent_id` 过滤，计数与分页仍在 SQL 中完成；新增端到端回归测试。
+- 审计日志接口新增查询参数 `limit`（夹紧到 1..=1000，默认 200）与 `action` 精确过滤；新增端到端回归测试。
+
 ## [0.17.0] - 2027-01-01
 
 ### Fixed

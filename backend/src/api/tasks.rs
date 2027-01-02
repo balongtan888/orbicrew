@@ -416,6 +416,10 @@ pub struct ListQuery {
     #[serde(default)]
     pub mode: Option<String>,
     #[serde(default)]
+    pub q: Option<String>,
+    #[serde(default)]
+    pub agent_id: Option<String>,
+    #[serde(default)]
     pub limit: Option<i64>,
     #[serde(default)]
     pub offset: Option<i64>,
@@ -427,28 +431,46 @@ pub async fn list_tasks(
 ) -> ApiResult<Json<Value>> {
     let limit = q.limit.unwrap_or(100).clamp(1, 500);
     let offset = q.offset.unwrap_or(0).max(0);
-    let status = q.status.as_deref().filter(|s| !s.is_empty());
-    let mode = q.mode.as_deref().filter(|s| !s.is_empty());
+    let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let mode = q.mode.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let search = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let agent_id = q
+        .agent_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
     // Filter, count and paginate in SQL. The old implementation fetched only
     // the newest 1000 rows and filtered in memory, so older matches vanished
     // and `total` was capped at 1000.
     let total: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM tasks
-         WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR mode = ?2)",
+         WHERE (?1 IS NULL OR status = ?1)
+           AND (?2 IS NULL OR mode = ?2)
+           AND (?3 IS NULL OR instr(lower(title), lower(?3)) > 0
+                           OR instr(lower(prompt), lower(?3)) > 0)
+           AND (?4 IS NULL OR agent_id = ?4)",
     )
     .bind(status)
     .bind(mode)
+    .bind(search)
+    .bind(agent_id)
     .fetch_one(&state.pool)
     .await
     .map_err(super::db_err)?;
     let rows = sqlx::query_as::<_, TaskRow>(
         "SELECT * FROM tasks
-         WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR mode = ?2)
+         WHERE (?1 IS NULL OR status = ?1)
+           AND (?2 IS NULL OR mode = ?2)
+           AND (?3 IS NULL OR instr(lower(title), lower(?3)) > 0
+                           OR instr(lower(prompt), lower(?3)) > 0)
+           AND (?4 IS NULL OR agent_id = ?4)
          ORDER BY priority DESC, created_at DESC, rowid DESC
-         LIMIT ?3 OFFSET ?4",
+         LIMIT ?5 OFFSET ?6",
     )
     .bind(status)
     .bind(mode)
+    .bind(search)
+    .bind(agent_id)
     .bind(limit)
     .bind(offset)
     .fetch_all(&state.pool)

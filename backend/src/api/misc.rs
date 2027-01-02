@@ -428,10 +428,25 @@ pub async fn reject_approval(
     Ok(Json(v))
 }
 
-pub async fn list_audit(State(state): State<Arc<AppState>>) -> ApiResult<Json<Value>> {
+#[derive(Deserialize)]
+pub struct AuditQuery {
+    #[serde(default)]
+    pub limit: Option<i64>,
+    #[serde(default)]
+    pub action: Option<String>,
+}
+
+pub async fn list_audit(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<AuditQuery>,
+) -> ApiResult<Json<Value>> {
+    let limit = q.limit.unwrap_or(200).clamp(1, 1000);
+    let action = q.action.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let rows = sqlx::query_as::<_, (i64, String, String, String, String, String, String)>(
-        "SELECT id, ts, actor, action, resource_type, resource_id, detail FROM audit_logs ORDER BY id DESC LIMIT 200",
+        "SELECT id, ts, actor, action, resource_type, resource_id, detail FROM audit_logs WHERE (?1 IS NULL OR action = ?1) ORDER BY id DESC LIMIT ?2",
     )
+    .bind(action)
+    .bind(limit)
     .fetch_all(&state.pool)
     .await
     .map_err(super::db_err)?;
